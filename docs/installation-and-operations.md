@@ -431,3 +431,7 @@ SMA_CENTER_BROWSER_TEST=1 npm test
 ## Agent 主动上报扩展
 
 新增通知待确认与推送模式，既有拉取采集继续保留。设备仅上报不自动创建卡片；所有者在通知中确认后接入。安装、指标时效、备份及回退边界见 [Agent 主动上报](agent-push.md)。
+
+## SSO 持久授权索引
+
+新增 `/data/oidc-sessions.json`，只持久保存令牌摘要索引和截止期限，完整数据卷备份包含，页面 JSON 不含。TOTP、SSO 客户端、签名私钥与加密主密钥保持，见 [续期说明](sso-session-renewal.md)。

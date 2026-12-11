@@ -1864,3 +1864,6 @@ html[data-theme="dark"][data-accent="orange"] {
 .push-notification p { margin: .5rem 0; }
 .push-notification form { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
 .push-notification select { max-width: 100%; }
+.connections-list article{display:flex;justify-content:space-between;gap:1rem;padding:1.25rem 0;border-bottom:1px solid var(--ws-border,#7775)}
+.connections-list h2{font-size:1rem;margin:0}.connections-list article>div:last-child{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.connections-list p{overflow-wrap:anywhere}.connections-list article button{cursor:pointer}

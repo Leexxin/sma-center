@@ -780,7 +780,7 @@ export default function Workspace({
   function openView(view: ConsoleView) {
     if (view === "resources") window.location.assign("/resources");
     if (view === "events") window.location.assign("/events");
-    if (view === "sources") setConnections(true);
+    if (view === "sources") window.location.assign("/connections");
     if (view === "gallery") {
       setQuery("");
       openGallery();

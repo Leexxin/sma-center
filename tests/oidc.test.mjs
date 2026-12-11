@@ -15,7 +15,7 @@ function fixture(t, addresses = {}) {
   const save = () => writeFileSync(clientsFile, JSON.stringify(clients)); save();
   let now = 1800000000000;
   const auth = { state: { generation: 'generation1' } }, events = [];
-  const provider = new OidcProvider({ directory, issuer: centerIssuer, clientsFile, auth, now: () => now, audit: event => events.push(event) });
+  let provider = new OidcProvider({ directory, issuer: centerIssuer, clientsFile, auth, now: () => now, audit: event => events.push(event) });
   const session = { expires: now + 3600000, ownerId: 'selfhost:admin' };
   async function call(path, { method = 'GET', values = {}, loggedIn = true, headers = {}, validOrigin = true } = {}) {
     const result = { headers: {} }, request = { method, headers: { cookie: 'sma_center_totp=test-cookie', ...headers } };
@@ -26,9 +26,9 @@ function fixture(t, addresses = {}) {
   const params = (extra = {}) => new URLSearchParams({ client_id: 'app', redirect_uri: appCallback, response_type: 'code', scope: 'openid profile', state: 'random-state', nonce: 'n'.repeat(32), code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', ...extra });
   const authorize = async (extra = {}, opts) => call('/oidc/authorize?' + params(extra), opts);
   const consent = async (page, opts = {}) => call('/oidc/consent', { method: 'POST', values: { ticket: /name="ticket" value="([^"]+)"/.exec(page.body)?.[1], decision: 'allow' }, ...opts });
-  const code = async () => new URL((await consent(await authorize())).location).searchParams.get('code');
+  const code = async (extra = {}) => new URL((await consent(await authorize(extra))).location).searchParams.get('code');
   const exchange = (value, extra = {}) => call('/oidc/token', { method: 'POST', values: { grant_type: 'authorization_code', client_id: 'app', client_secret: secret, redirect_uri: appCallback, code_verifier: verifier, code: value, ...extra } });
-  return { directory, provider, auth, session, events, call, params, authorize, consent, code, exchange, clients, save, advance: delta => { now += delta; } };
+  return { directory, provider, auth, session, events, call, params, authorize, consent, code, exchange, clients, save, restart: () => { provider = new OidcProvider({directory,issuer:centerIssuer,clientsFile,auth,now:()=>now,audit:event=>events.push(event)}); return provider; }, advance: delta => { now += delta; } };
 }
 test('discovery, stable public JWKS, full authorization/token/userinfo/introspection/revocation', async t => {
   const f = fixture(t);
@@ -148,4 +148,28 @@ test('application catalog requires authentication and exposes only public entry 
   assert(!JSON.stringify(result).includes('redirect_uris'));
   f.clients.length = 0; f.save();
   assert.deepEqual((await f.call('/api/applications')).json.applications, []);
+});
+test('offline session rotates short access tokens, persists hashed state across restart and rejects replay',async t=>{
+ const f=fixture(t);f.auth.state.ttlSeconds=3600;
+ const grant=await f.exchange(await f.code({scope:'openid profile offline_access'}));let pair=grant.json;
+ assert.equal(pair.expires_in,300);assert.equal(pair.refresh_token.length,43);assert.equal(pair.refresh_expires_in,3600);
+ const refresh=token=>f.call('/oidc/token',{method:'POST',values:{grant_type:'refresh_token',client_id:'app',client_secret:secret,refresh_token:token}});
+ const introspect=token=>f.call('/oidc/introspect',{method:'POST',values:{client_id:'app',client_secret:secret,token}});
+ f.advance(300001);assert.equal((await introspect(pair.access_token)).json.active,false);
+ const oldRefresh=pair.refresh_token;const next=await refresh(oldRefresh);assert.equal(next.status,200);pair=next.json;
+ assert.notEqual(pair.refresh_token,oldRefresh);assert.equal((await introspect(pair.access_token)).json.active,true);
+ const ledger=readFileSync(join(f.directory,'oidc-sessions.json'),'utf8');assert(!ledger.includes(pair.refresh_token));assert(!ledger.includes(pair.access_token));
+ f.restart();assert.equal((await introspect(pair.access_token)).json.active,true);
+ const again=await refresh(pair.refresh_token);assert.equal(again.status,200);
+ assert.equal((await refresh(oldRefresh)).json.error,'invalid_grant');
+ assert.equal((await introspect(again.json.access_token)).json.active,false);
+});
+test('refresh cannot cross clients, survive owner logout, extend shortened TTL or override revocation',async t=>{
+ const f=fixture(t);f.auth.state.ttlSeconds=3600;
+ const issue=async()=> (await f.exchange(await f.code({scope:'openid profile offline_access'}))).json;
+ const refresh=(token,client_id='app')=>f.call('/oidc/token',{method:'POST',values:{grant_type:'refresh_token',client_id,client_secret:secret,refresh_token:token}});
+ let pair=await issue();assert.equal((await refresh(pair.refresh_token,'other')).json.error,'invalid_grant');assert.equal((await refresh(pair.refresh_token)).status,200);
+ pair=await issue();await f.call('/oidc/revoke',{method:'POST',values:{client_id:'app',client_secret:secret,token:pair.access_token}});assert.equal((await refresh(pair.refresh_token)).json.error,'invalid_grant');
+ pair=await issue();f.auth.state.generation='logged-out';assert.equal((await refresh(pair.refresh_token)).json.error,'invalid_grant');
+ pair=await issue();f.auth.state.ttlSeconds=300;f.advance(300001);assert.equal((await refresh(pair.refresh_token)).json.error,'invalid_grant');
 });

@@ -45,7 +45,7 @@ test('release UI keeps browsing available during sync, renders live bytes and re
         const { requestId, request } = message.params;
         if (offline && request.method === 'GET') { void call('Fetch.failRequest', { requestId, errorReason: 'ConnectionFailed' }); return; }
         let result = fixture;
-        if (request.method === 'POST') { const input = JSON.parse(request.postData); result = { tag: input.tag, platform: input.platform, documents: [{ path: 'Fixture docs', source: 'https://example.invalid', error: null, groups: [{ title: 'Status', command: 'echo fixture', language: 'sh', dangerous: false }] }] }; }
+        if (request.method === 'POST') { const input = JSON.parse(request.postData); if(input.action==='quickCommands') result={tag:'v1',platform:input.platform,installation:[{title:'最新验证安装包',command:'echo latest-install'}],common:[{title:'状态与诊断',command:'echo latest-status'}],error:null}; else result = { tag: input.tag, platform: input.platform, documents: [{ path: 'Fixture docs', source: 'https://example.invalid', error: null, groups: [{ title: 'Status', command: 'echo fixture', language: 'sh', dangerous: false }] }] }; }
         else { calls++; if (calls > 1) { fixture.job.files[0].bytes = 786432; fixture.job.files[0].idleMs = 0; } }
         void call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(result)).toString('base64') });
       }
@@ -60,6 +60,7 @@ test('release UI keeps browsing available during sync, renders live bytes and re
     await call('Fetch.enable', { patterns: [{ urlPattern: '*api/sma/releases*', requestStage: 'Request' }] });
     await call('Page.navigate', { url: origin + '/sma/releases' });
     await until("document.body.textContent.includes('秒无字节进展')");
+    await until("document.querySelector('h1')?.textContent==='SMA Agent' && document.querySelector('.agent-quick')?.textContent.includes('echo latest-install') && document.querySelector('.agent-quick')?.textContent.includes('echo latest-status')");
     assert.equal(await evaluate("document.querySelectorAll('.ws-sidebar').length"), 1);
     assert.equal(await evaluate("!!document.querySelector('.release-topbar')"), false);
     for (const width of [1440, 768, 390]) {
@@ -75,6 +76,7 @@ test('release UI keeps browsing available during sync, renders live bytes and re
     assert.equal(await evaluate("[...document.querySelectorAll('.release-actions button')].every(b => b.disabled)"), true);
     await evaluate("document.querySelector('.release-versions button:nth-of-type(2)').click()");
     await until("document.querySelector('.release-version-heading h2')?.textContent === 'v2'");
+    assert(await evaluate("document.querySelector('.agent-quick')?.textContent.includes('v1') && document.querySelector('.agent-quick')?.textContent.includes('echo latest-install')"));
     assert.equal(await evaluate("document.querySelector('.release-job strong').textContent"), 'v1 · 同步');
     await evaluate("[...document.querySelectorAll('[role=tab]')].find(b => b.textContent.includes('安装')).click()");
     await until("document.body.textContent.includes('echo fixture')");
