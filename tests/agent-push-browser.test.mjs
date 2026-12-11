@@ -21,7 +21,7 @@ test('push inbox is protected, requires explicit owner selection, and renders li
  const children=[];let socket;let logs='';
  try{
   const server=spawn(process.execPath,['deploy/server.mjs'],{env:{...process.env,NODE_ENV:'production',SMA_CENTER_SELF_HOSTED:'1',SMA_CENTER_DATA_DIR:directory,PORT:String(port),SMA_CENTER_MONITOR_ENABLED:'true'},stdio:'pipe'});children.push(server);server.stdout.on('data',d=>logs+=d);server.stderr.on('data',d=>logs+=d);
-  let ready=false;for(let i=0;i<150;i++){try{if((await fetch(origin+'/healthz')).ok){ready=true;break}}catch{}await delay(100)}assert(ready,logs);
+  let ready=false;for(let i=0;i<300;i++){if(server.exitCode!==null)break;try{if((await fetch(origin+'/healthz')).ok){ready=true;break}}catch{}await delay(100)}assert(ready,`pid=${server.pid}, exit=${server.exitCode}: ${logs}`);
   assert.equal((await fetch(origin+'/notifications',{redirect:'manual'})).status,303);
   const sample={schemaVersion:'v1',agentVersion:'v0.2.10-dev',timestamp:new Date().toISOString(),host:{hostname:'qa-push-<node>',os:'linux',architecture:'amd64',systemMountpoint:'/'},cpu:{logicalCount:1,seconds:{cpu0:{user:1,idle:2}}},memory:{totalBytes:1000,availableBytes:400},filesystems:[{mountpoint:'/',device:'root',sizeBytes:1000,availableBytes:500}],errors:[]};
   const post=()=>fetch(origin+'/api/agent-reports',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`},body:JSON.stringify(sample)});
@@ -47,6 +47,8 @@ test('push inbox is protected, requires explicit owner selection, and renders li
   assert(await evaluate(`document.documentElement.scrollWidth<=innerWidth`));
   await evaluate(`document.querySelector('button[value="accept"]').click()`);await until(`document.body?.innerText.includes('已接入')`);
   const resources=(await json('/api/resources'));assert.equal(resources.filter(r=>r.id===id).length,1);assert.equal(resources.find(r=>r.id===id).pushEnabled,true);
+  const edited=await request(`/api/resources/${id}`,{method:'PATCH',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({...resources.find(r=>r.id===id),note:'push connection edit verification'})});
+  assert.equal(edited.status,200);assert.equal((await edited.json()).pushEnabled,true);
   assert.equal((await request(`/api/resources/${id}/snapshot`)).status,200);
   await call('Page.navigate',{url:origin+`/servers/${id}`});await until(`document.body?.innerText.includes('Agent 主动上报指标')`);assert(!await evaluate(`document.body?.innerText.includes('无法使用自动发现')`));
   await call('Page.navigate',{url:origin+'/'});await until(`document.body?.innerText.includes('qa-push-<node>')`);

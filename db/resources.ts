@@ -137,9 +137,7 @@ export async function updateResource(userId: string, id: string, input: Resource
   const credentialStatement = credentialMutationStatement(userId, id, mutation);
   const databaseStatement = credentialMutationStatement(userId,id,databaseMutation,"database");
   await db.batch([update, ...(credentialStatement ? [credentialStatement] : []), ...(databaseStatement ? [databaseStatement] : [])]);
-  const selectedMutation = input.kind === "database" ? databaseMutation : mutation;
-  const credentialConfigured = selectedMutation.type === "preserve" ? existing.kind === input.kind && existing.credentialConfigured : selectedMutation.type === "set";
-  return { id, ...input, siteIcon: input.kind === "site" ? input.siteIcon ?? existing.siteIcon ?? "" : "", siteIconSource: input.kind === "site" ? input.siteIconSource ?? existing.siteIconSource ?? "" : "", database: input.kind === "database" ? input.database ?? existing.database : undefined, credentialConfigured, createdAt: existing.createdAt, updatedAt: now };
+  return getResource(userId, id);
 }
 
 export async function deleteResource(userId: string, id: string) {

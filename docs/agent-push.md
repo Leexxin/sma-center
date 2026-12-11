@@ -48,3 +48,5 @@ SMA_CENTER_DATA_DIR=/data node deploy/agent-enrollment-cli.mjs revoke --resource
 完整数据卷备份包含 `agent-enrollment-keys.json` 和通知/上报表，按机密资料保存。页面 JSON 备份不包含上报凭据、通知、快照或推送关联；仅用页面 JSON 恢复后需要重新确认上报主机。没有主动删除这些新表才能让旧版运行的要求；回退旧程序会停止主动上报处理，推送主机须另配拉取或等待新版恢复，不应恢复旧卷覆盖用户后续数据。
 
 开发验证与目标测试环境记录见 `deployment-status.md`。未发布或未部署到生产时，不应将当前候选代码当成正式安装包。
+
+编辑推送主机后返回的资源信息保留服务端计算的推送状态，不能因本机 Agent URL 留空而误显示为未配置。
