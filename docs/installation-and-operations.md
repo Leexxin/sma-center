@@ -29,7 +29,7 @@ sma-center 是个人工具、站点与服务器导航工作台，以总览为核
 
 ## 3. 安装前准备
 
-- 本地开发：Node.js 22.13 或以上兼容版本，建议使用项目已验证的 Node 22；npm 和 Git。
+- 本地开发：Node.js 22.18 或以上兼容版本，建议使用项目已验证的 Node 22；npm 和 Git。
 - Docker 部署：Linux、Docker Engine、Compose v2、Buildx；主机可拉取 Node 基础镜像并访问 npm。
 - 配置准确的服务器和手机时间。TOTP 依赖时间同步。
 - 当前主机约 1.6 GiB RAM，配置 2 GiB swap；构建可能持续数分钟，需预留源码、依赖、镜像及备份空间。不是对所有环境的最低资源保证。
@@ -393,7 +393,7 @@ Compose 日志已设置 json-file 轮转，单文件 10 MiB、最多 3 个；这
 | 宿主机 localhost:8080 不通 | 当前端口只绑定 192.168.33.124，用 LAN IP；容器内才使用 127.0.0.1:3000 |
 | SQLite/SMA 解密失败 | 检查 /data 写权限、磁盘容量、secrets.json 与数据库是否同套，切勿生成新密钥“修复” |
 | Docker 构建失败 | 检查镜像/npm 网络、磁盘、RAM/swap、日志；当前低内存主机构建耗时较长，不清卷重试 |
-| 本地 node:sqlite/Next 报错 | node --version，实际应使用 Node 22.13+；系统旧 Node 16 不支持 |
+| 本地 node:sqlite/Next 报错 | node --version，实际应使用 Node 22.18+；系统旧 Node 16 不支持 |
 | SMA 无指标/发现能力 | 检查 Agent 在线、API 地址、Token、能力和容器网络，未提供指标不等于零；不要重置面板登录 |
 | 重启后认证/数据变化 | 核对 Compose 项目、覆盖文件与真实 Mounts，确认恢复卷名与数据路径没变 |
 
@@ -427,3 +427,7 @@ SMA_CENTER_BROWSER_TEST=1 npm test
 站点图标与状态圆点的操作、采集网络与大小边界、`0009_legal_mystique.sql` 迁移及备份兼容性见[面板与卡片](workspace.md#状态圆点与站点图标)。图标由中心访问所填站点采集，不需要额外外部图标服务或 Agent 配置。
 
 服务器 IP 输入、独立事件页及数据库连接/密码的录入、导入与备份边界见[面板说明](workspace.md#服务器地址独立事件与数据库连接)。`0010_spicy_obadiah_stane.sql` 为新增表/列迁移；数据库密码不包含在页面 JSON 中，覆盖还原后需重新配置，整卷与密钥须一并保留。数据库资源录入不会改变远端账号或数据库服务。
+
+## Agent 主动上报扩展
+
+新增通知待确认与推送模式，既有拉取采集继续保留。设备仅上报不自动创建卡片；所有者在通知中确认后接入。安装、指标时效、备份及回退边界见 [Agent 主动上报](agent-push.md)。

@@ -167,6 +167,7 @@ export default function ConsoleShell({
           <div className="ws-navcaption">管理</div>
           <nav aria-label="管理">
             {viewLink("resources", "资源", <Layers size={17} />)}
+            <a href="/notifications"><Bell size={17} />通知</a>
             {viewLink("events", "事件", <Bell size={17} />)}
             {viewLink("sources", "数据连接", <Activity size={17} />)}
             {viewLink("gallery", "卡片管理", <LayoutGrid size={17} />)}
@@ -252,6 +253,7 @@ export default function ConsoleShell({
                     <Link href="/?view=new-board">新建面板</Link>
                   )}
                   {viewLink("resources", "资源", <Layers size={15} />)}
+                  <a href="/notifications"><Bell size={15} />通知</a>
                   {viewLink("events", "事件", <Bell size={15} />)}
                   {viewLink("sources", "数据连接", <Activity size={15} />)}
                   {viewLink("gallery", "卡片管理", <LayoutGrid size={15} />)}

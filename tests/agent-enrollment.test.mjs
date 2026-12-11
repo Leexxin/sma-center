@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { AgentEnrollment, enrollmentHash } from '../deploy/agent-enrollment.mjs';
+import { parseWidgets } from '../lib/workspace-model.ts';
+
+const directory = mkdtempSync(join(tmpdir(),'sma-push-test-'));
+process.env.SMA_CENTER_DATA_DIR = directory;
+const {env:{DB:db}} = await import('../deploy/sqlite-env.mjs');
+const key='a'.repeat(43), id='test-push-device', keysFile=join(directory,'keys.json');
+writeFileSync(keysFile,JSON.stringify([{hash:enrollmentHash(key),resourceId:id,agentUrl:'http://192.0.2.82'}]));
+let now=Date.now();
+const receiver=new AgentEnrollment({db,keysFile,now:()=>now});
+const snapshot=()=>({schemaVersion:'v1',agentVersion:'v0.3.0-dev',timestamp:new Date(now).toISOString(),host:{hostname:'push-node',os:'linux',architecture:'amd64',systemMountpoint:'/'},cpu:{logicalCount:1,seconds:{cpu0:{idle:now/100,user:now/200}}},memory:{totalBytes:1000,availableBytes:400},filesystems:[{device:'root',mountpoint:'/',sizeBytes:1000,availableBytes:700}],errors:[],bootTimeSeconds:1});
+async function report(input=snapshot(),headers={}){
+ const request=Readable.from([Buffer.from(JSON.stringify(input))]);request.method='POST';request.headers={'content-type':'application/json',authorization:`Bearer ${key}`,...headers};
+ let status,body;const response={setHeader(){},writeHead(s){status=s},end(v){body=JSON.parse(v)}};
+ assert.equal(await receiver.handle(request,response,new URL('http://center/api/agent-reports')),true);
+ return {status,body};
+}
+const count=async table=>await db.prepare(`SELECT COUNT(*) n FROM ${table}`).first('n');
+
+test('push requires device auth, normalizes metadata, waits for approval and rejects replay',async()=>{
+ assert.equal((await report(snapshot(),{authorization:'Bearer invalid'})).status,401);
+ assert.equal((await report(snapshot(),{origin:'http://evil'})).status,403);
+ const raw=snapshot();raw.processes=[{password:'must-not-persist'}];raw.errors=[{collector:'filesystem',code:'collection_failed',message:'secret-path'}];
+ assert.deepEqual((await report(raw)),{status:200,body:{state:'pending',nextReportSeconds:30}});
+ assert.equal(await count('resources'),0);assert.equal(await count('dashboards'),0);assert.equal(await count('monitor_samples'),0);
+ const row=await db.prepare('SELECT * FROM agent_reports WHERE id=?').bind(id).first();
+ assert(!row.snapshot.includes('must-not-persist'));assert(!row.snapshot.includes('secret-path'));assert(!row.snapshot.includes(key));
+ assert.equal((await report()).status,429);
+ now+=6000;assert.equal((await report(raw)).status,409);
+});
+test('owner can ignore and reconsider without creating resources',async()=>{
+ await receiver.decide(id,'ignore');now+=6000;
+ assert.equal((await report()).body.state,'ignored');assert.equal(await count('resources'),0);
+ await receiver.decide(id,'reconsider');now+=6000;assert.equal((await report()).body.state,'pending');
+});
+test('approval atomically creates one resource/card and duplicate reports never duplicate them',async()=>{
+ await receiver.decide(id,'accept');await receiver.decide(id,'accept');
+ assert.equal(await count('resources'),1);assert.equal(await count('dashboards'),1);
+ const board=await db.prepare('SELECT * FROM dashboards').first();
+ assert.equal(parseWidgets(JSON.parse(board.widgets)).length,1);
+ assert.equal(await count('agent_credentials'),0);
+ now+=30000;assert.equal((await report()).body.state,'accepted');
+ const row=await db.prepare('SELECT snapshot FROM agent_reports WHERE id=?').bind(id).first();const s=JSON.parse(row.snapshot);
+ assert(s.metrics.cpuPercent!==null);assert.equal(s.metrics.memoryPercent,60);
+ assert.equal((await db.prepare('SELECT * FROM dashboards').first()).revision,board.revision);
+ assert.equal(await count('resources'),1);
+});
+test('approval appends without losing current layout and changes revision; rollback prevents partial adoption',async()=>{
+ const next='next-device';writeFileSync(keysFile,JSON.stringify([{hash:enrollmentHash(key),resourceId:next,agentUrl:'http://192.0.2.83'}]));
+ now+=30000;await report();
+ const board=await db.prepare('SELECT * FROM dashboards').first();
+ const widgets=parseWidgets(JSON.parse(board.widgets));while(widgets.length<60)widgets.push({...widgets[0],id:`extra-${widgets.length}`});
+ await db.prepare('UPDATE dashboards SET widgets=? WHERE id=?').bind(JSON.stringify(widgets),board.id).run();
+ await assert.rejects(receiver.decide(next,'accept'),/面板已满/);assert.equal(await count('resources'),1);
+ assert.equal((await db.prepare('SELECT state FROM agent_reports WHERE id=?').bind(next).first()).state,'pending');
+ await db.prepare('UPDATE dashboards SET widgets=? WHERE id=?').bind(JSON.stringify(widgets.slice(0,2)),board.id).run();
+ await receiver.decide(next,'accept');
+ const saved=await db.prepare('SELECT * FROM dashboards').first();assert.equal(saved.revision,board.revision+1);assert.equal(JSON.parse(saved.widgets).length,3);
+ const rev=JSON.parse(readFileSync(keysFile,'utf8'));rev[0].revoked=true;writeFileSync(keysFile,JSON.stringify(rev));now+=6000;assert.equal((await report()).status,401);
+});
+test('stale and malformed timestamps never enter the inbox',async()=>{
+ writeFileSync(keysFile,JSON.stringify([{hash:enrollmentHash(key),resourceId:'stale-device',agentUrl:'http://192.0.2.84'}]));
+ now+=30000;const old=snapshot();old.timestamp=new Date(now-100000).toISOString();assert.equal((await report(old)).status,400);
+ now+=6000;const wrong=snapshot();wrong.schemaVersion='v99';assert.equal((await report(wrong)).status,400);
+ assert.equal(await count('agent_reports'),2);
+});
