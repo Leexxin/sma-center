@@ -70,3 +70,12 @@ test('stale and malformed timestamps never enter the inbox',async()=>{
  now+=6000;const wrong=snapshot();wrong.schemaVersion='v99';assert.equal((await report(wrong)).status,400);
  assert.equal(await count('agent_reports'),2);
 });
+test('concurrent board deletion during approval rolls back resource creation and decision',async()=>{
+ const board=await db.prepare('SELECT * FROM dashboards').first();
+ const raw=await db.prepare('SELECT * FROM agent_reports LIMIT 1').first();const raceId='race-device';
+ await db.prepare("INSERT INTO agent_reports (id,user_id,name,agent_url,state,snapshot,last_seen,created_at) VALUES (?,'selfhost:admin','race-node','http://192.0.2.99','pending',?,?,?)").bind(raceId,raw.snapshot,now,now).run();
+ const racing=new AgentEnrollment({keysFile,now:()=>now,db:{...db,batch:async ops=>{await db.prepare('DELETE FROM dashboards WHERE id=?').bind(board.id).run();return db.batch(ops)}}});
+ await assert.rejects(racing.decide(raceId,'accept'),/malformed JSON/);
+ assert.equal(await count('resources'),2);
+ assert.equal((await db.prepare('SELECT state FROM agent_reports WHERE id=?').bind(raceId).first()).state,'pending');
+});
