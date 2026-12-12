@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {spawn} from 'node:child_process';
+import {mkdtempSync,readFileSync,writeFileSync,existsSync,mkdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+import {TotpAuth,totp} from '../deploy/totp-auth.mjs';
+import {recordObservation,reconcileOwner,validateAuthority} from '../lib/inventory-loop.mjs';
+import {normalizeSnapshot} from '../lib/sma-metrics.ts';
+
+test('inventory page authenticates, isolates owners and renders desktop/mobile from real reconciliation state', {skip:process.env.SMA_CENTER_INVENTORY_BROWSER_TEST!=='1',timeout:120000}, async()=>{
+ const directory=mkdtempSync(join(tmpdir(),'sma-inventory-browser-')),profile=join(directory,'chrome');
+ const secret={session:'isolated-inventory-session',credential:Buffer.alloc(32,3).toString('base64')};
+ writeFileSync(join(directory,'secrets.json'),JSON.stringify(secret),{mode:0o600});
+ process.env.SMA_CENTER_DATA_DIR=directory;
+ const {env:{DB:db}}=await import('../deploy/sqlite-env.mjs?inventory-browser');
+ const now=Date.now(),owner='selfhost:admin';
+ for(const [id,user,name] of [['vm-one',owner,'对账测试虚拟机'],['other-vm','other-owner','MUST-NOT-LEAK']])await db.prepare("INSERT INTO resources(id,user_id,kind,name,url,agent_url,status,created_at,updated_at) VALUES(?,?,'server',?,'http://192.0.2.10','http://192.0.2.10:9108','online',?,?)").bind(id,user,name,now,now).run();
+ const current=normalizeSnapshot({schemaVersion:'v1',agentVersion:'v0.2.10',timestamp:new Date(now).toISOString(),host:{hostname:'qa-guest',os:'linux',osName:'QA Linux',architecture:'amd64',systemMountpoint:'/',interfaces:[{name:'ens18',mac:'bc:24:11:00:00:01',up:true,addresses:['192.0.2.10']}]},cpu:{logicalCount:4,seconds:{}},memory:{totalBytes:4*1073741824},filesystems:[],disks:[],errors:[]});
+ await recordObservation(db,owner,'vm-one',current,'pull');
+ await reconcileOwner(db,owner,validateAuthority({schemaVersion:1,sourceId:'qa:cluster',generatedAt:new Date(now).toISOString(),complete:true,vms:[{kind:'qemu',vmid:100,name:'qa-guest',node:'qa-pve',state:'running',macAddresses:['bc:24:11:00:00:01'],cpuAllocated:4,memoryAllocatedBytes:4*1073741824}]},now));
+ const auth=new TotpAuth(directory,secret.session,()=>Date.now()-60000);
+ const nonce=auth.authorizeSetup(readFileSync(join(directory,'setup-code.txt'),'utf8').trim());
+ assert(auth.confirmSetup(nonce,totp(auth.pending(nonce),Math.floor((Date.now()-60000)/30000))));
+ const cookie=auth.issueSession();
+ const reserve=createServer();await new Promise(r=>reserve.listen(0,'127.0.0.1',r));const port=reserve.address().port;await new Promise(r=>reserve.close(r));
+ const origin='http://127.0.0.1:'+port,children=[];let socket,log='';
+ try{
+  const child=spawn(process.execPath,['deploy/server.mjs'],{env:{...process.env,NODE_ENV:'production',SMA_CENTER_SELF_HOSTED:'1',SMA_CENTER_MONITOR_ENABLED:'false',PORT:String(port),SMA_CENTER_DATA_DIR:directory},stdio:['ignore','pipe','pipe']});children.push(child);child.stdout.on('data',x=>log+=x);child.stderr.on('data',x=>log+=x);
+  let ready=false;for(let i=0;i<150;i++){try{if((await fetch(origin+'/healthz')).ok){ready=true;break;}}catch{}await delay(100);}assert(ready,log);
+  assert.equal((await fetch(origin+'/api/inventory')).status,401);
+  const api=await (await fetch(origin+'/api/inventory',{headers:{Cookie:'sma_center_totp='+cookie}})).json();assert.equal(api.run.rows.length,1);assert(!JSON.stringify(api).includes('MUST-NOT-LEAK'));
+  children.push(spawn(process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--no-proxy-server','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,'--remote-debugging-port=0','about:blank'],{stdio:'ignore'}));
+  const active=join(profile,'DevToolsActivePort');for(let i=0;i<100&&!existsSync(active);i++)await delay(100);assert(existsSync(active));
+  const debugPort=readFileSync(active,'utf8').split('\n')[0],tab=await(await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`,{method:'PUT'})).json();
+  socket=new WebSocket(tab.webSocketDebuggerUrl);await new Promise((r,j)=>{socket.onopen=r;socket.onerror=j;});
+  let seq=0;const pending=new Map(),errors=[];const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});
+  socket.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);if(m.error)p.reject(new Error(m.error.message));else p.resolve(m.result);}if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);};
+  const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
+  await call('Runtime.enable');await call('Network.enable');await call('Network.setCookie',{name:'sma_center_totp',value:cookie,url:origin,httpOnly:true,sameSite:'Lax'});
+  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:960,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:origin+'/inventory'});
+  let rendered=false;for(let i=0;i<150;i++){if(await evaluate("document.body.innerText.includes('对账测试虚拟机') && document.body.innerText.includes('qa-pve')")){rendered=true;break;}await delay(100);}assert(rendered,log+'\n'+JSON.stringify(errors)+'\n'+await evaluate('document.body.innerText'));
+  assert.equal(await evaluate("document.querySelectorAll('.inventory-table tbody tr').length"),1);assert(!(await evaluate('document.body.innerText')).includes('MUST-NOT-LEAK'));
+  const out=process.env.SMA_INVENTORY_SCREENSHOT_DIR||directory;mkdirSync(out,{recursive:true});
+  writeFileSync(join(out,'inventory-desktop.png'),Buffer.from((await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'));
+  await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await delay(300);
+  assert(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
+  writeFileSync(join(out,'inventory-mobile.png'),Buffer.from((await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'));
+  assert.deepEqual(errors,[]);
+  const removed=await fetch(origin+'/api/resources/vm-one',{method:'DELETE',headers:{Cookie:'sma_center_totp='+cookie,Origin:origin}});assert(removed.ok);
+  const empty=await(await fetch(origin+'/api/resources',{headers:{Cookie:'sma_center_totp='+cookie}})).json();assert.deepEqual(empty,[]);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM resources WHERE user_id=?').bind('other-owner').first()).n,1);
+  console.log('Screenshots:',out);
+ }finally{socket?.close();for(const child of children)child.kill('SIGTERM');}
+});

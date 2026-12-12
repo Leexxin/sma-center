@@ -57,15 +57,6 @@ type ResourceRow = Omit<Resource, "pinned" | "credentialConfigured" | "createdAt
   disk_usage: number;
 };
 
-const starterResources = [
-  ["tool", "ChatGPT", "https://chatgpt.com", "日常思考与创作助手", "AI 工具", "online", "", 1, 0, 0, 0, 0, ""],
-  ["tool", "GitHub", "https://github.com", "代码仓库与协作", "开发", "online", "", 1, 0, 0, 0, 0, ""],
-  ["site", "个人博客", "https://example.com", "内容发布站点", "内容", "online", "示例数据，可随时编辑", 0, 0, 0, 0, 0, ""],
-  ["site", "服务监控", "https://status.example.com", "对外服务状态页", "运维", "warning", "替换为你的真实地址", 0, 0, 0, 0, 0, ""],
-  ["server", "生产服务器", "https://server.example.com", "核心应用节点", "云服务器", "online", "4C / 8G · 上海", 1, 34, 52, 68, 42, ""],
-  ["server", "备份节点", "https://backup.example.com", "文件与数据库备份", "存储", "unknown", "每周检查一次", 0, 12, 39, 31, 76, ""],
-] as const;
-
 export async function recordUser(user: Owner) {
   const now = Date.now();
   await getRawDb().prepare(`INSERT INTO users (user_id, email, display_name, first_seen_at, last_seen_at)
@@ -81,18 +72,6 @@ function mapRow(row: ResourceRow): Resource {
 
 export async function listResources(userId: string): Promise<Resource[]> {
   const db = getRawDb();
-  const count = await db.prepare("SELECT COUNT(*) AS total FROM resources WHERE user_id = ?").bind(userId).first<{ total: number }>();
-  if (!count?.total) {
-    const now = Date.now();
-    await db.batch(
-      starterResources.map((item, index) =>
-        db.prepare(`INSERT INTO resources
-          (id, user_id, kind, name, url, description, category, status, note, pinned, cpu_usage, temperature, memory_usage, disk_usage, agent_url, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(crypto.randomUUID(), userId, ...item, now + index, now + index),
-      ),
-    );
-  }
   const result = await db.prepare(`SELECT r.id, r.kind, r.name, r.url, r.site_icon AS siteIcon, r.site_icon_source AS siteIconSource, r.database_config AS databaseConfig, r.description, r.category, r.status, r.note, r.pinned,
     r.cpu_usage, r.temperature, r.memory_usage, r.disk_usage, r.agent_url AS agentUrl, (r.kind='server' AND EXISTS(SELECT 1 FROM agent_reports a WHERE a.resource_id=r.id AND a.user_id=r.user_id AND a.state='accepted')) AS pushEnabled, r.created_at, r.updated_at,
     (EXISTS(SELECT 1 FROM agent_credentials c WHERE c.resource_id = r.id AND c.user_id = r.user_id) OR EXISTS(SELECT 1 FROM database_credentials c WHERE c.resource_id = r.id AND c.user_id = r.user_id)) AS credential_configured
@@ -165,9 +144,9 @@ export async function getPreferences(userId: string): Promise<Preferences> {
     return { pageName: row.page_name, greeting: row.greeting, accent: row.accent, density: row.density, theme: row.theme, sidebarCollapsed: Boolean(row.sidebar_collapsed), navOrder };
   }
   const defaults: Preferences = { pageName: "我的工具站", greeting: "今天想从哪里开始？", accent: "cyan", density: "comfortable", theme: "dark", sidebarCollapsed: false, navOrder: ["tool", "site", "server"] };
-  await db.prepare("INSERT INTO user_preferences (user_id, page_name, greeting, accent, density, theme, sidebar_collapsed, nav_order, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+  await db.prepare("INSERT INTO user_preferences (user_id, page_name, greeting, accent, density, theme, sidebar_collapsed, nav_order, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING")
     .bind(userId, defaults.pageName, defaults.greeting, defaults.accent, defaults.density, defaults.theme, 0, JSON.stringify(defaults.navOrder), Date.now()).run();
-  return defaults;
+  return getPreferences(userId);
 }
 
 export async function savePreferences(userId: string, input: Preferences): Promise<Preferences> {

@@ -188,3 +188,22 @@ export const agentReports = sqliteTable("agent_reports", {
   createdAt: integer("created_at").notNull(),
   resourceId: text("resource_id").references(() => resources.id, { onDelete: "set null" }),
 }, table => [index("idx_agent_reports_owner").on(table.userId, table.state)]);
+
+export const serverObservations = sqliteTable("server_observations", {
+  resourceId: text("resource_id").primaryKey().references(() => resources.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull(), observedAt: integer("observed_at").notNull(),
+  receivedAt: integer("received_at").notNull(), facts: text("facts").notNull(), collectionMode: text("collection_mode").notNull(),
+}, table => [index("idx_server_observations_owner").on(table.userId)]);
+export const inventoryReconcileRuns = sqliteTable("inventory_reconcile_runs", {
+  id: text("id").primaryKey(), userId: text("user_id").notNull(), startedAt: integer("started_at").notNull(),
+  completedAt: integer("completed_at").notNull(), summary: text("summary").notNull(),
+}, table => [index("idx_inventory_reconcile_runs_owner").on(table.userId,table.completedAt)]);
+export const inventoryReconcileChanges = sqliteTable("inventory_reconcile_changes", {
+  id: text("id").primaryKey(), runId: text("run_id").notNull(), userId: text("user_id").notNull(),
+  resourceId: text("resource_id"), kind: text("kind").notNull(), beforeJson: text("before_json").notNull(),
+  afterJson: text("after_json").notNull(), createdAt: integer("created_at").notNull(),
+}, table => [index("idx_inventory_reconcile_changes_run").on(table.runId)]);
+export const inventoryAssetBindings = sqliteTable("inventory_asset_bindings", {
+  userId: text("user_id").notNull(), resourceId: text("resource_id").notNull().references(() => resources.id, {onDelete:"cascade"}),
+  sourceId: text("source_id").notNull(), assetId: text("asset_id").notNull(), bindingBasis: text("binding_basis").notNull(),updatedAt:integer("updated_at").notNull(),
+}, table => [primaryKey({columns:[table.userId,table.resourceId]}),uniqueIndex("idx_inventory_asset_unique").on(table.userId,table.sourceId,table.assetId)]);

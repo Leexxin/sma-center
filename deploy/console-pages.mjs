@@ -39,12 +39,13 @@ export function nativePage(title, subtitle, content, options = {}) {
     ["notifications", "通知", "events"],
     ["events", "事件", "events"],
     ["sources", "数据连接", "signal"],
+    ["inventory", "服务器对账", "shield"],
     ["gallery", "卡片管理", "grid"],
     ["plugins", "插件", "resources"],
   ]
     .map(
       ([view, label, symbol]) =>
-        `<a ${view === options.current ? 'aria-current="page"' : ""} href="${view === "sources" ? "/connections" : view === "notifications" ? "/notifications" : view === "events" ? "/events" : view === "resources" ? "/resources" : view === "gallery" ? "/cards" : view === "plugins" ? "/plugins" : `/?view=${view}`}">${icon(symbol)}${label}</a>`,
+        `<a ${view === options.current ? 'aria-current="page"' : ""} href="${view === "inventory" ? "/inventory" : view === "sources" ? "/connections" : view === "notifications" ? "/notifications" : view === "events" ? "/events" : view === "resources" ? "/resources" : view === "gallery" ? "/cards" : view === "plugins" ? "/plugins" : `/?view=${view}`}">${icon(symbol)}${label}</a>`,
     )
     .join("");
   const bottom = [

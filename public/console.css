@@ -1867,3 +1867,6 @@ html[data-theme="dark"][data-accent="orange"] {
 .connections-list article{display:flex;justify-content:space-between;gap:1rem;padding:1.25rem 0;border-bottom:1px solid var(--ws-border,#7775)}
 .connections-list h2{font-size:1rem;margin:0}.connections-list article>div:last-child{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
 .connections-list p{overflow-wrap:anywhere}.connections-list article button{cursor:pointer}
+
+/* Inventory reconciliation uses the shared console palette. */
+.inventory-table{width:100%;min-width:980px;border-collapse:collapse;font-size:13px;line-height:1.65}.inventory-table th,.inventory-table td{text-align:left;vertical-align:top;padding:12px 10px;border-bottom:1px solid var(--ws-line,var(--border,#334155))}.inventory-table th{font-size:12px;font-weight:600;white-space:nowrap}.inventory-table small{opacity:.7}.inventory-table td:first-child{min-width:150px}.inventory-table td:last-child{min-width:180px}
