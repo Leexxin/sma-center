@@ -4,9 +4,12 @@ import { getServerAgentConnection } from "../db/agent-credentials";
 import { SmaMonitor } from "./sma-monitor";
 import { evaluateAlerts, type AlertState } from "./alert-rules";
 import { createHash } from "node:crypto";
+import { recordObservation, reconcileOwner } from "./inventory-loop.mjs";
+import { loadAuthority } from "../deploy/inventory-authority.mjs";
 const monitor = new SmaMonitor();
 const states = new Map<string, AlertState>();
 let running = false;
+let lastReconciliation = 0;
 export async function collectSamples() {
   if (running) return;
   running = true;
@@ -73,6 +76,7 @@ export async function collectSamples() {
             );
             const age = Date.now() - Date.parse(snapshot.timestamp);
             if (age > 90_000 || age < -30_000) throw new Error("stale");
+            await recordObservation(db, target.user_id, target.id, snapshot, pushed ? "push" : "pull");
             const payload = {
               cpuPercent: snapshot.metrics.cpuPercent,
               memoryPercent: snapshot.metrics.memoryPercent,
@@ -111,6 +115,15 @@ export async function collectSamples() {
           }
         }),
       );
+    if (Date.now() - lastReconciliation >= 60_000 && process.env.SMA_CENTER_CONSISTENCY_ENABLED !== "false") {
+      const { inventory } = loadAuthority(process.env.SMA_CENTER_DATA_DIR || ".sma-center-data");
+      const owners = (await db.prepare("SELECT DISTINCT user_id FROM resources WHERE kind='server'").all<{user_id:string}>()).results;
+      for (const { user_id: owner } of owners) {
+        try { await reconcileOwner(db, owner, owner === "selfhost:admin" ? inventory : null); }
+        catch { console.error("Inventory reconciliation failed"); }
+      }
+      lastReconciliation = Date.now();
+    }
     await db
       .prepare("DELETE FROM monitor_samples WHERE timestamp < ?")
       .bind(Date.now() - 7 * 86400_000)

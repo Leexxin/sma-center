@@ -435,3 +435,7 @@ SMA_CENTER_BROWSER_TEST=1 npm test
 ## SSO 持久授权索引
 
 新增 `/data/oidc-sessions.json`，只持久保存令牌摘要索引和截止期限，完整数据卷备份包含，页面 JSON 不含。TOTP、SSO 客户端、签名私钥与加密主密钥保持，见 [续期说明](sso-session-renewal.md)。
+
+## 服务器一致性闭环
+
+后台采样启用时每分钟执行，新增 `/inventory` 对账入口和迁移 0012。`SMA_CENTER_CONSISTENCY_ENABLED=false` 仅关闭对账写入。字段口径、外部清单、备份及清理边界见 [服务器一致性闭环](server-consistency-loop.md)。外部清单入口尚未确认时，不能宣称覆盖全部虚拟机。

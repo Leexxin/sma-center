@@ -1,10 +1,11 @@
+import { normalizeHostInventory, type HostInventory } from "./host-inventory.ts";
 // SMA schema v1. Unknown fields are deliberately not forwarded to the browser.
 export type Numbers = Record<string, number>;
 type Filesystem = { device: string; mountpoint: string; filesystemType: string; sizeBytes?: number; availableBytes?: number };
 type Disk = { device: string; readBytes?: number; writtenBytes?: number; readsCompleted?: number; writesCompleted?: number; ioInProgress?: number };
 export type Snapshot = {
   schemaVersion: "v1"; agentVersion: string | null; timestamp: string; receivedAt: string;
-  hostname: string; host: { os: string; architecture: string; systemMountpoint: string; unsupportedMetrics: string[] };
+  hostname: string; host: { os: string; architecture: string; systemMountpoint: string; unsupportedMetrics: string[] } & HostInventory;
   cpu: { logicalCount?: number; seconds: Record<string, Numbers> } | null;
   memory: Numbers | null; filesystems: Filesystem[];
   disks: Disk[]; load: Numbers | null;
@@ -44,7 +45,7 @@ export function normalizeSnapshot(input: unknown, receivedAt = new Date().toISOS
   return {
     schemaVersion: "v1", agentVersion: version(s.agentVersion), timestamp: s.timestamp, receivedAt,
     hostname: text(host.hostname) || "未知",
-    host: { os: text(host.os) || "未知", architecture: text(host.architecture) || "未知", systemMountpoint: text(host.systemMountpoint) || "/", unsupportedMetrics: unsupported },
+    host: { ...normalizeHostInventory(host), os: text(host.os) || "未知", architecture: text(host.architecture) || "未知", systemMountpoint: text(host.systemMountpoint) || "/", unsupportedMetrics: unsupported },
     cpu: s.cpu ? { logicalCount: number(cpu.logicalCount) ?? undefined, seconds } : null,
     memory: s.memory ? numbers(s.memory, "memory", ["totalBytes", "availableBytes", "freeBytes", "cachedBytes", "buffersBytes", "swapTotalBytes", "swapFreeBytes"]) : null,
     filesystems: list(s.filesystems).map((v) => { const f = object(v); return { ...numbers(f, "filesystems", ["sizeBytes", "availableBytes", "freeBytes", "files", "filesFree"]), device: text(f.device), mountpoint: text(f.mountpoint), filesystemType: text(f.filesystemType) }; }),

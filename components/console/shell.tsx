@@ -170,6 +170,7 @@ export default function ConsoleShell({
             <a href="/notifications"><Bell size={17} />通知</a>
             {viewLink("events", "事件", <Bell size={17} />)}
             {viewLink("sources", "数据连接", <Activity size={17} />)}
+            <Link href="/inventory" aria-current={current === "inventory" ? "page" : undefined}><ShieldCheck size={17} />服务器对账</Link>
             {viewLink("gallery", "卡片管理", <LayoutGrid size={17} />)}
             <Link
               href="/plugins"
