@@ -36,6 +36,7 @@ export function nativePage(title, subtitle, content, options = {}) {
     .join("");
   const management = [
     ["resources", "资源", "resources"],
+    ["notifications", "通知", "events"],
     ["events", "事件", "events"],
     ["sources", "数据连接", "signal"],
     ["gallery", "卡片管理", "grid"],
@@ -43,11 +44,11 @@ export function nativePage(title, subtitle, content, options = {}) {
   ]
     .map(
       ([view, label, symbol]) =>
-        `<a href="${view === "events" ? "/events" : view === "resources" ? "/resources" : view === "gallery" ? "/cards" : view === "plugins" ? "/plugins" : `/?view=${view}`}">${icon(symbol)}${label}</a>`,
+        `<a ${view === options.current ? 'aria-current="page"' : ""} href="${view === "sources" ? "/connections" : view === "notifications" ? "/notifications" : view === "events" ? "/events" : view === "resources" ? "/resources" : view === "gallery" ? "/cards" : view === "plugins" ? "/plugins" : `/?view=${view}`}">${icon(symbol)}${label}</a>`,
     )
     .join("");
   const bottom = [
-    ["/sma/releases", "版本中心", "download", "releases"],
+    ["/sma/releases", "SMA Agent", "download", "releases"],
     ["/security", "安全设置", "shield", "security"],
     ["/?view=settings", "设置", "settings", "settings"],
   ]

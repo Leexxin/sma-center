@@ -549,7 +549,7 @@ export default function Workspace({
         label: "未接入状态上报",
         className: "neutral",
       };
-    if (!r.agentUrl) return { label: "未配置 Agent", className: "neutral" };
+    if (!r.agentUrl && !r.pushEnabled) return { label: "未配置 Agent", className: "neutral" };
     const s = samples.get(r.id);
     if (offline) return { label: "状态更新失败", className: "warning" };
     return !s
@@ -780,7 +780,7 @@ export default function Workspace({
   function openView(view: ConsoleView) {
     if (view === "resources") window.location.assign("/resources");
     if (view === "events") window.location.assign("/events");
-    if (view === "sources") setConnections(true);
+    if (view === "sources") window.location.assign("/connections");
     if (view === "gallery") {
       setQuery("");
       openGallery();
@@ -1457,7 +1457,7 @@ export default function Workspace({
                   />
                 </>
               )}
-              {detail.kind === "server" && detail.agentUrl && (
+              {detail.kind === "server" && (detail.agentUrl || detail.pushEnabled) && (
                 <ServerMetrics resourceId={detail.id} />
               )}
               <dl className="ws-detail-list">
@@ -1480,7 +1480,7 @@ export default function Workspace({
               </dl>
               <div className="ws-actions">
                 {resourceOpenUrl(detail) && <a href={resourceOpenUrl(detail)} target="_blank" rel="noreferrer">打开 <ArrowUpRight size={14} /></a>}
-                {detail.kind === "server" && detail.agentUrl && (
+                {detail.kind === "server" && (detail.agentUrl || detail.pushEnabled) && (
                   <a href={`/servers/${detail.id}`}>
                     服务发现 <ArrowUpRight size={14} />
                   </a>

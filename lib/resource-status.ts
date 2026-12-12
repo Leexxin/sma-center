@@ -1,9 +1,9 @@
 export function reportedStatus(
-  resource: { kind: string; agentUrl?: string },
+  resource: { kind: string; agentUrl?: string; pushEnabled?: boolean },
   sample?: { quality: string; timestamp: number },
   now = Date.now(),
 ) {
-  if (resource.kind !== "server" || !resource.agentUrl)
+  if (resource.kind !== "server" || (!resource.agentUrl && !resource.pushEnabled))
     return { label: "未接入状态上报", tone: "muted" };
   if (!sample) return { label: "等待首次上报", tone: "muted" };
   if (now - sample.timestamp > 90000 || sample.quality === "stale")

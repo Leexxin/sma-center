@@ -295,6 +295,16 @@ test(
         await until("location.pathname==='/events' && document.querySelector('h1')?.textContent==='事件' && !document.querySelector('.ws-grid') && document.body.textContent.includes('暂无事件')");
         assert.equal(await evaluate("!!document.querySelector('[role=dialog]')"),false);
       }
+      // Data connections has its own URL from every auxiliary page and on repeated visits.
+      for (const source of ["/resources","/sma/releases","/resources"]) {
+        await call("Page.navigate",{url:origin+source});
+        await until("!!document.querySelector('.ws-sidebar a[href=\"/connections\"]')");
+        await evaluate("document.querySelector('.ws-sidebar a[href=\"/connections\"]').click()");
+        await until("location.pathname==='/connections' && document.querySelector('h1')?.textContent==='数据连接' && !!document.querySelector('.connections-list')");
+        assert.equal(await evaluate("!!document.querySelector('.ws-grid') || !!document.querySelector('[role=dialog]')"),false);
+      }
+      await call("Page.navigate",{url:origin+"/?view=sources"});
+      await until("location.pathname==='/connections' && document.querySelector('h1')?.textContent==='数据连接'");
       // The old resource entry opens management inside the overview frame.
       await call("Page.navigate", { url: origin + "/resources" });
       await until("document.readyState===\'complete\'");

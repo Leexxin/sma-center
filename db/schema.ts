@@ -175,3 +175,16 @@ export const cardStates = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.boardId, table.widgetId] })],
 );
+
+// Latest normalized push sample and the owner's explicit onboarding decision.
+export const agentReports = sqliteTable("agent_reports", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  agentUrl: text("agent_url").notNull().default(""),
+  state: text("state").notNull().default("pending"),
+  snapshot: text("snapshot").notNull(),
+  lastSeen: integer("last_seen").notNull(),
+  createdAt: integer("created_at").notNull(),
+  resourceId: text("resource_id").references(() => resources.id, { onDelete: "set null" }),
+}, table => [index("idx_agent_reports_owner").on(table.userId, table.state)]);

@@ -8,6 +8,7 @@ import { OidcProvider, ssoNext } from './oidc.mjs';
 import { TotpAuth } from './totp-auth.mjs';
 import { REFERRER_POLICY, validWriteOrigin } from './request-origin.mjs';
 import { setupPage, enrollPage, loginPage, securityPage } from './auth-pages.mjs';
+import { AgentEnrollment } from './agent-enrollment.mjs';
 const directory = process.env.SMA_CENTER_DATA_DIR || new URL('../.sma-center-data/', import.meta.url).pathname;
 process.env.SMA_CENTER_DATA_DIR ||= directory;
 mkdirSync(directory, { recursive: true });
@@ -17,6 +18,7 @@ const secrets = JSON.parse(readFileSync(secretsFile, 'utf8'));
 process.env.SMA_CREDENTIAL_KEY = secrets.credential;
 const { env: { DB: consoleDb } } = await import('./sqlite-env.mjs');
 const auth = new TotpAuth(directory, secrets.session);
+const agentEnrollment = new AgentEnrollment({ db: consoleDb, keysFile: join(directory, 'agent-enrollment-keys.json'), bound: () => auth.state.bound });
 if (process.argv[2] === 'reset-2fa') { auth.reset(); console.log('2FA reset. Read /data/setup-code.txt to bind again.'); process.exit(0); }
 if (process.argv.length > 2) throw new Error('Only the server-side reset-2fa command is supported.');
 const ssoIssuer = process.env.SMA_CENTER_SSO_ISSUER;
@@ -46,6 +48,7 @@ createServer(async (request, response) => {
       return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
     };
     if (url.pathname === '/healthz' && request.method === 'GET') { reply(200, 'ok', 'text/plain'); return; }
+    if (await agentEnrollment.handle(request, response, url)) return;
     if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'].includes(request.method)) { reply(405, 'Method not allowed'); return; }
     const session = auth.session(cookies.get(cookieName));
     const preference = await consoleDb.prepare("SELECT theme, accent, density FROM user_preferences WHERE user_id = 'selfhost:admin'").first();
@@ -94,6 +97,7 @@ createServer(async (request, response) => {
       else redirect(auth.state.bound ? '/login' : '/setup');
       return;
     }
+    if (await agentEnrollment.review(request, url, { form, html, redirect, presentation })) return;
     if (url.pathname === '/logout' || url.pathname === '/signout-with-chatgpt') {
       if (request.method !== 'POST') { reply(405, 'Method not allowed'); return; }
       auth.logout(); response.setHeader('Set-Cookie', [cookie(cookieName, '', 0), cookie('sma_center_session', '', 0), cookie('atlas_session', '', 0)]); redirect('/login'); return;

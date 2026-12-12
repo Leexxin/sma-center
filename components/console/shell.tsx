@@ -77,12 +77,12 @@ export default function ConsoleShell({
     }
   }
   const viewLink = (view: ConsoleView, label: string, icon: ReactNode) =>
-    view === "resources" || view === "gallery" || view === "events" ? (
+    view === "resources" || view === "gallery" || view === "events" || view === "sources" ? (
       <Link
         key={view}
-        href={view === "resources" ? "/resources" : view === "events" ? "/events" : "/cards"}
+        href={view === "sources" ? "/connections" : view === "resources" ? "/resources" : view === "events" ? "/events" : "/cards"}
         aria-current={
-          current === (view === "resources" ? "resources" : view === "events" ? "events" : "cards")
+          current === (view === "sources" ? "connections" : view === "resources" ? "resources" : view === "events" ? "events" : "cards")
             ? "page"
             : undefined
         }
@@ -167,6 +167,7 @@ export default function ConsoleShell({
           <div className="ws-navcaption">管理</div>
           <nav aria-label="管理">
             {viewLink("resources", "资源", <Layers size={17} />)}
+            <a href="/notifications"><Bell size={17} />通知</a>
             {viewLink("events", "事件", <Bell size={17} />)}
             {viewLink("sources", "数据连接", <Activity size={17} />)}
             {viewLink("gallery", "卡片管理", <LayoutGrid size={17} />)}
@@ -184,7 +185,7 @@ export default function ConsoleShell({
               href="/sma/releases"
             >
               <Download size={16} />
-              版本中心
+              SMA Agent
             </Link>
             <a
               aria-current={current === "security" ? "page" : undefined}
@@ -252,11 +253,12 @@ export default function ConsoleShell({
                     <Link href="/?view=new-board">新建面板</Link>
                   )}
                   {viewLink("resources", "资源", <Layers size={15} />)}
+                  <a href="/notifications"><Bell size={15} />通知</a>
                   {viewLink("events", "事件", <Bell size={15} />)}
                   {viewLink("sources", "数据连接", <Activity size={15} />)}
                   {viewLink("gallery", "卡片管理", <LayoutGrid size={15} />)}
                   <Link href="/plugins">插件</Link>
-                  <Link href="/sma/releases">版本中心</Link>
+                  <Link href="/sma/releases">SMA Agent</Link>
                   <a href="/security">安全设置</a>
                   {viewLink("settings", "设置", <Settings size={15} />)}
                 </div>
