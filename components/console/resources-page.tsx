@@ -198,7 +198,7 @@ export default function ResourcesPage({
                   <Link href={`/?resource=${encodeURIComponent(r.id)}`}>
                     加入总览
                   </Link>
-                  {r.kind === "server" && r.agentUrl && (
+                  {r.kind === "server" && (r.agentUrl || r.pushEnabled) && (
                     <Link href={`/servers/${r.id}`}>主机详情</Link>
                   )}
                   {resourceOpenUrl(r) && <a href={resourceOpenUrl(r)} target="_blank" rel="noreferrer">打开 ↗</a>}

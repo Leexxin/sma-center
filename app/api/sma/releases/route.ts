@@ -19,6 +19,7 @@ export async function POST(request: Request) {
     const body = JSON.parse(text), service = releaseService();
     if (body.action === 'configure') { service.configure(body.shareUrl); return Response.json(service.status()); }
     if (body.action === 'refresh') return Response.json(await service.releases());
+    if (body.action === 'quickCommands') return Response.json(await service.quickCommands(body.platform));
     if (body.action === 'commands') return Response.json(await service.commands(body.tag, body.platform));
     if (['compare', 'sync'].includes(body.action)) return Response.json(service.start(body.action, body.tag, body.allowOverwrite === true), { status: 202 });
     return Response.json({ error: '不支持的操作。' }, { status: 400 });

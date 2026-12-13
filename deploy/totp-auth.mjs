@@ -102,7 +102,7 @@ export class TotpAuth {
       const value = JSON.parse(Buffer.from(payload, 'base64url').toString());
       if (value.version !== 1 || value.generation !== this.state.generation || !Number.isFinite(value.issued) || !Number.isFinite(value.expires) || value.issued > this.now() || value.expires <= value.issued || !/^[a-f0-9]{32}$/.test(value.nonce)) return null;
       const expires = Math.min(value.expires, value.issued + this.state.ttlSeconds * 1000);
-      return expires > this.now() ? { expires, ownerId: this.state.ownerId } : null;
+      return expires > this.now() ? { expires, issued: value.issued, ownerId: this.state.ownerId } : null;
     } catch { return null; }
   }
   setDuration(minutes) {

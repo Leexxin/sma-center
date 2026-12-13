@@ -1,5 +1,6 @@
 "use client";
 
+import { commonAgentCommands } from "@/lib/agent-common-commands";
 import { useCallback, useEffect, useState } from "react";
 import ConsoleShell from "@/components/console/shell";
 import type { ConsoleContext } from "@/lib/console-context";
@@ -324,6 +325,12 @@ export default function ReleaseCenter({
   const [commands, setCommands] = useState<Commands | null>(null);
   const [commandsBusy, setCommandsBusy] = useState(false);
   const [commandsError, setCommandsError] = useState("");
+  const [quickPlatform,setQuickPlatform] = useState("linux");
+  const [quick,setQuick] = useState<{tag:string|null;installation:{title:string;command:string}[];common:{title:string;command:string}[];error:string|null}|null>(null);
+  const [quickError,setQuickError] = useState("");
+  const [quickIndex,setQuickIndex] = useState(0);
+  const latestQuickTag = state?.releases.find(r => quickPlatform === "linux" ? /^v\d/.test(r.tag) && !r.prerelease : /^windows-v/.test(r.tag))?.tag;
+  useEffect(()=>{let active=true;request<typeof quick>({action:"quickCommands",platform:quickPlatform}).then(r=>{if(active){setQuick(r);setQuickError("");setQuickIndex(0);}}).catch(()=>{if(active)setQuickError("最新安装命令暂时无法读取，请刷新重试。");});return()=>{active=false;};},[quickPlatform,latestQuickTag,state?.configured]);
   const load = useCallback(async () => {
     try {
       const next = (await request()) as State;
@@ -433,18 +440,23 @@ export default function ReleaseCenter({
     comparison?.assets.filter((item) => item.status === "aligned").length || 0;
   const disabled = busy || running;
   return (
-    <ConsoleShell context={context} current="releases" breadcrumb="版本中心">
+    <ConsoleShell context={context} current="releases" breadcrumb="SMA Agent">
       <div className="release-center">
         <main className="release-main">
           <section className="release-heading">
             <div>
-              <h1>版本中心</h1>
+              <h1>SMA Agent</h1>
               <p>SMA 发布版本与内网镜像</p>
             </div>
             <Button onClick={() => act("refresh")} disabled={disabled}>
               <RefreshCw className={busy ? "spin" : ""} />
               刷新 GitHub
             </Button>
+          </section>
+          <section className="agent-quick" aria-label="最新安装与常用命令">
+            <header><h2>最新安装与常用命令</h2><label>平台 <select aria-label="快捷命令平台" value={quickPlatform} onChange={e=>{setQuickPlatform(e.target.value);setQuick(null);setQuickError("");setQuickIndex(0);}}><option value="linux">Linux</option><option value="windows">Windows</option></select></label><strong>{quick?.tag || "正在读取最新版本…"}</strong></header>
+            {quickError&&<p role="alert">{quickError}</p>}{quick?.error&&<p>{quick.error}</p>}
+            <div className="agent-quick-grid"><div><h3>最新安装命令</h3>{!!quick?.installation.length&&<><label>系统与架构 <select aria-label="安装包" value={quickIndex} onChange={e=>setQuickIndex(Number(e.target.value))}>{quick.installation.map((g,i)=><option key={g.title} value={i}>{g.title.replace('下载、校验并安装 ','')}</option>)}</select></label><CommandBlock command={quick.installation[quickIndex]?.command || quick.installation[0].command}/></>}</div><div><h3>常用命令</h3>{(quick?.common || commonAgentCommands(quickPlatform)).map(g=><div key={g.title}><small>{g.title}</small><CommandBlock command={g.command}/></div>)}</div></div>
           </section>
           {error && (
             <div role="alert" className="release-alert">

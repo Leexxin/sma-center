@@ -1,3 +1,4 @@
+import { getPushSnapshot } from "@/db/push-snapshots";
 import { getOwner } from "@/app/auth";
 import { getServerAgentConnection, SmaCredentialConfigurationError } from "@/db/agent-credentials";
 import { smaMonitor, MonitorError } from "@/lib/sma-monitor";
@@ -8,6 +9,12 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const user = await getOwner();
   if (!user) return Response.json({ error: "请先登录。" }, { status: 401 });
   const { id } = await context.params;
+  const pushed = await getPushSnapshot(user.userId, id);
+  if (pushed) {
+    const age = Date.now() - Date.parse(pushed.receivedAt);
+    if (age > 90_000 || age < -30_000) return Response.json({error:"SMA 上报已过期，请检查 Agent 与网络。",code:"stale",agentVersion:pushed.agentVersion},{status:502,headers:{"Cache-Control":"no-store"}});
+    return Response.json(pushed,{headers:{"Cache-Control":"no-store"}});
+  }
   let config;
   try {
     config = await getServerAgentConnection(user.userId, id);

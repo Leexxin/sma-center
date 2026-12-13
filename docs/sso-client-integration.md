@@ -77,7 +77,7 @@ grant_type=authorization_code&code=<code>&redirect_uri=<编码后的原始回调
 
 Basic 认证为 `Authorization: Basic base64(formEncode(client_id)+":"+formEncode(client_secret))`。若使用表单认证，则 body 增加 client_id/client_secret 且不再发送 Basic。请求体上限 8 KiB，拒绝重复参数。
 
-返回包含 access_token（不透明令牌）、token_type=Bearer、expires_in、scope、id_token。授权码最长 60 秒且只能兑换一次；令牌最长 300 秒，不超过签发时中心会话剩余时长。没有 refresh token，到期重新发起授权。
+返回包含 access_token（不透明令牌）、token_type=Bearer、expires_in、scope、id_token。授权码最长 60 秒且只能兑换一次；令牌最长 300 秒，不超过签发时中心会话剩余时长。仅请求 openid/profile 时不发刷新令牌；申请 offline_access 并经确认的机密服务端客户端可使用轮换刷新，见 [续期说明](sso-session-renewal.md)。
 
 ## 4. 身份、权限与退出
 
@@ -90,7 +90,7 @@ Basic 认证为 `Authorization: Basic base64(formEncode(client_id)+":"+formEncod
 
 ## 5. 兼容范围与验收
 
-适合服务端 Web/BFF。纯 SPA 需增加 BFF，中心不开放 CORS；不支持 refresh_token、client_credentials、动态客户端注册。只支持 code/query 响应；不要发送 prompt=login、max_age、claims、offline_access 等未支持选项。prompt=none 不会跳过授权确认，会返回 login_required 或 consent_required。
+适合服务端 Web/BFF。纯 SPA 需增加 BFF，中心不开放 CORS；支持受原中心会话约束的 refresh_token；不支持 client_credentials 或动态客户端注册。只支持 code/query 响应；不要发送 prompt=login、max_age、claims 等未支持选项。prompt=none 不会跳过授权确认，会返回 login_required 或 consent_required。
 
 验收至少覆盖：直接访问业务 URL 受保护、从中心目录进入、无会话 TOTP 登录、有会话授权确认、取消授权、错误 state/nonce/签名/aud/issuer、错误 verifier、授权码重放/过期、令牌到期、本地退出、中心退出后的业务拒绝、中心不可用时拒绝访问。日志不得记录密钥、令牌、Cookie 或完整回调查询串。
 

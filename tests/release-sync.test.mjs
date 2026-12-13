@@ -346,3 +346,11 @@ test('final listing still rejects removed or size-changed verified files', async
     assert.ok(service.status().comparison.assets.some(a => a.status !== 'aligned'));
   }
 });
+test('quick commands use latest published platform release independently of selected historical tag',async t=>{
+ const f=fixture(t),service=f.service;
+ service.state.releases=[{tag:'windows-v2.0.0-rc.1',prerelease:true},{tag:'v2.0.0',prerelease:false},{tag:'v1.0.0',prerelease:false}];
+ const selected=[];service.commands=async(tag,platform)=>{selected.push([tag,platform]);return {documents:[{path:'版本目录 /'+tag,groups:[{title:'安装测试包',command:'verified install'}]}]};};
+ const linux=await service.quickCommands('linux');assert.equal(linux.tag,'v2.0.0');assert.equal(linux.installation[0].command,'verified install');assert(linux.common.some(g=>g.command.includes('sma-ctl doctor')));
+ const windows=await service.quickCommands('windows');assert.equal(windows.tag,'windows-v2.0.0-rc.1');assert(windows.common.some(g=>g.command.includes('ProgramFiles')));
+ assert.deepEqual(selected,[['v2.0.0','linux'],['windows-v2.0.0-rc.1','windows']]);
+});

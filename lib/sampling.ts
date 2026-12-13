@@ -1,3 +1,4 @@
+import { getPushSnapshot } from "../db/push-snapshots";
 import { getRawDb } from "../db/index";
 import { getServerAgentConnection } from "../db/agent-credentials";
 import { SmaMonitor } from "./sma-monitor";
@@ -14,7 +15,7 @@ export async function collectSamples() {
     const targets = (
       await db
         .prepare(
-          "SELECT id, user_id, name FROM resources WHERE kind = 'server' AND agent_url <> '' ORDER BY id LIMIT 100",
+          "SELECT id, user_id, name FROM resources WHERE kind = 'server' AND (agent_url <> '' OR EXISTS (SELECT 1 FROM agent_reports a WHERE a.resource_id=resources.id AND a.state='accepted')) ORDER BY id LIMIT 100",
         )
         .all<{ id: string; user_id: string; name: string }>()
     ).results;
@@ -57,20 +58,18 @@ export async function collectSamples() {
                 .run();
           };
           try {
-            const connection = await getServerAgentConnection(
-              target.user_id,
-              target.id,
-            );
-            if (!connection?.agentUrl) return;
+            const pushed = await getPushSnapshot(target.user_id, target.id);
+            const connection = pushed ? null : await getServerAgentConnection(target.user_id, target.id);
+            if (!pushed && !connection?.agentUrl) return;
             const source = createHash("sha256")
-              .update(JSON.stringify([connection.agentUrl, connection.token]))
+              .update(JSON.stringify(pushed ? ["push",target.id] : [connection?.agentUrl, connection?.token]))
               .digest("hex");
             if (state.source !== source)
               state = { failures: 0, high: {}, source };
-            const snapshot = await monitor.get(
-              `${target.user_id}:${connection.agentUrl}`,
-              connection.agentUrl.replace(/\/$/, ""),
-              connection.token,
+            const snapshot = pushed || await monitor.get(
+              `${target.user_id}:${connection!.agentUrl}`,
+              connection!.agentUrl.replace(/\/$/, ""),
+              connection!.token,
             );
             const age = Date.now() - Date.parse(snapshot.timestamp);
             if (age > 90_000 || age < -30_000) throw new Error("stale");

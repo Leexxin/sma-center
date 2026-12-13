@@ -130,7 +130,7 @@ token_endpoint_auth_method: client_secret_basic
 6. 创建本应用随机服务端会话，登录完成轮换会话 ID。浏览器只持有本应用 HttpOnly、SameSite=Lax Cookie；HTTP 时不设 Secure，HTTPS 时设置 Secure，使用 host-only Cookie，不设置共享父域 Domain。令牌、verifier 和密钥保存在后端，回调后立即跳转到干净 URL，禁止记录回调查询串。
 7. **全部业务页面/API** 都校验本应用会话。权限由应用本身维护：为身份分配明确的本地角色/资源权限，未分配就拒绝访问。认证成功不代表允许所有业务操作。
 8. 若要求中心退出后业务访问立即拒绝，每次受保护请求都在后端内省 access token，要求 active=true、sub 与会话一致、client_id 与本应用一致；中心不可用时拒绝受保护访问。可做至多 30 秒短缓存，但这也定义了撤销最大延迟。不能靠离线 ID Token 实现立即退出。
-9. 本配置无 refresh token。令牌到期后重新发起授权，中心会话仍有效时无需再次 TOTP，但仍需授权确认。业务会话不得超出本次令牌过期时间。
+9. 上述旧 openid/profile 配置不发刷新令牌；需要持续登录的机密服务端客户端可申请 offline_access 并执行轮换刷新，业务会话受原中心登录的绝对期限约束，见 [续期说明](sso-session-renewal.md)。
 
 纯 SPA 应加 BFF，由 BFF 执行交换、验签和令牌管理；本配置不开放 CORS，不支持把 client_secret 发到浏览器。机器任务/Agent 继续使用独立机器凭据，不使用人的 ID Token。
 
@@ -179,13 +179,13 @@ grant_type=authorization_code&code=<code>&redirect_uri=<原始回调URL>&code_ve
 }
 ```
 
-授权码最长 60 秒且只能使用一次；访问令牌和 ID Token 最长 300 秒，不能超过签发时中心会话的剩余有效期。失败的绑定客户端 PKCE 兑换会消耗该授权码，必须重新开始。码与访问令牌只在内存中以摘要作为索引保存；ID Token 带 `iss/sub/aud/iat/exp/nonce`，profile scope 额外带 name。不能把 ID Token 当成中心 API 或 SMA Agent 的访问令牌。
+授权码最长 60 秒且只能使用一次；访问令牌和 ID Token 最长 300 秒，不能超过签发时中心会话的剩余有效期。失败的绑定客户端 PKCE 兑换会消耗该授权码，必须重新开始。授权码只在内存保存；访问/刷新令牌使用受保护持久摘要索引，不保存可用令牌原文；ID Token 带 `iss/sub/aud/iat/exp/nonce`，profile scope 额外带 name。不能把 ID Token 当成中心 API 或 SMA Agent 的访问令牌。
 
 UserInfo：`{"sub":"selfhost:admin","name":"工作台所有者"}`；没有 profile scope 时只有 sub。
 
 内省/撤销使用与 token 相同的表单、客户端认证，body `token=<access_token>`。有效内省返回 `active/client_id/sub/scope/token_type/exp/iss/aud`；未知、过期、已撤销或其他客户端的令牌只返回 `{"active":false}`。撤销返回 200 `{}`，未知令牌也返回成功。UserInfo 无效令牌返回 401 和 Bearer challenge。
 
-错误以 OAuth `error` 字段返回：`invalid_request`、`invalid_client`、`invalid_grant`、`invalid_scope`、`unsupported_response_type`、`unsupported_grant_type`、`access_denied` 等。客户端不存在或回调不匹配时直接 400，绝不跳转到该 URL。合法回调的授权错误带原 state 与 iss。`prompt=none` 在未登录时返回 `login_required`，已登录时返回 `consent_required`；不做无交互授权。只支持省略 prompt 或 `consent/none`、query response mode；`prompt=login`、max_age、claims、request、request_uri、offline_access 等不支持时明确拒绝，客户端库需关闭这些选项。
+错误以 OAuth `error` 字段返回：`invalid_request`、`invalid_client`、`invalid_grant`、`invalid_scope`、`unsupported_response_type`、`unsupported_grant_type`、`access_denied` 等。客户端不存在或回调不匹配时直接 400，绝不跳转到该 URL。合法回调的授权错误带原 state 与 iss。`prompt=none` 在未登录时返回 `login_required`，已登录时返回 `consent_required`；不做无交互授权。只支持省略 prompt 或 `consent/none`、query response mode；`prompt=login`、max_age、claims、request、request_uri 等不支持时明确拒绝，客户端库需关闭这些选项。
 
 ## 6. 可运行的业务端参考
 
@@ -271,3 +271,7 @@ Software Vault client_id = software-vault
 应用目录、授权同意、安全设置与登录/绑定页共用总览的设计变量与图标。已登录页面有相同侧栏和总览返回入口，主题、强调色与密度读取现有偏好；登录页保持紧凑表单。公共 `/console.css` 只提供样式，不包含业务数据。原生表单仍不加载脚本，CSP 允许同源样式且保留原表单来源限制；TOTP、PKCE、授权码和退出流程不变。见[统一控制台方案](unified-console.md)。
 
 应用目录接口 `GET /api/applications` 要求中心登录，只返回 `enabled` 和 `applications` 数组中的 `id`、`name`、`url`。不向浏览器发送客户端密钥摘要或回调列表，不改变授权确认流程。
+
+## 持续登录
+
+Zabbix 和 CloudBeaver 使用 offline_access、服务端轮换刷新和每请求内省。具体边界及回退见 [SSO 会话续期修复](sso-session-renewal.md)。
