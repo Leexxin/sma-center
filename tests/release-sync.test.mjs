@@ -356,12 +356,15 @@ test('quick commands use latest published platform release independently of sele
 });
 
 test('device update feed uses only published Windows MSI metadata and coalesces refreshes',async t=>{
- const {service,release}=fixture(t);
+ const {service,release,source,mirror}=fixture(t);
  release.tag_name='windows-v0.3.3-rc.1';release.prerelease=true;
  release.assets[0].name='sma_0.3.3-rc.1_windows_amd64.msi';for(const a of release.assets)a.browser_download_url=`https://github.com/${REPOSITORY}/releases/download/${release.tag_name}/${a.name}`;
  let refreshes=0;const refresh=service.releases.bind(service);service.releases=async()=>{refreshes++;return refresh();};
  const results=await Promise.all([service.windowsUpdateManifest(),service.windowsUpdateManifest()]);
- assert.equal(refreshes,1);assert.equal(results[0].version,'0.3.3-rc.1');assert.equal(results[0].sha256,release.assets[0].digest.slice(7));assert.match(results[0].url,/%2Fwindows-v0\.3\.3-rc\.1%2F/);
+ assert.equal(refreshes,1);assert.equal(results[0].version,'0.3.3-rc.1');assert.equal(results[0].sha256,release.assets[0].digest.slice(7));assert.match(results[0].downloadPath,/^\/api\/agent-updates\/windows\/package\?sha256=/);assert.equal(results[0].url,undefined);assert(!JSON.stringify(results[0]).includes('pubshares'));
+ mirror.set(`${release.tag_name}/${release.assets[0].name}`,source.get('sma.deb'));
+ const packages=await Promise.all([service.windowsUpdatePackage(results[0].sha256),service.windowsUpdatePackage(results[0].sha256)]);assert.deepEqual(packages[0].body,source.get('sma.deb'));assert.equal(service.state.job,null);
+ mirror.set(`${release.tag_name}/${release.assets[0].name}`,Buffer.from('corrupt'));await assert.rejects(service.windowsUpdatePackage(results[0].sha256),/UPDATE_DIGEST_MISMATCH/);
  await service.windowsUpdateManifest();assert.equal(refreshes,1);
  service.state.releases[0].assets[0].digest=null;assert.equal(await service.windowsUpdateManifest(),null);
 });

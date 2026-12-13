@@ -14,13 +14,14 @@ const owner = 'selfhost:admin';
 
 // Keys are issued per device; none of these requests can create resources or cards.
 export class AgentEnrollment {
-  constructor({ db, keysFile, bound = () => true, now = Date.now, autoEnrollment = false, windowsUpdate = async () => null }) {
-    Object.assign(this, { db, keysFile, bound, now, autoEnrollment, windowsUpdate });
+  constructor({ db, keysFile, bound = () => true, now = Date.now, autoEnrollment = false, windowsUpdate = async () => null, windowsPackage = async () => null }) {
+    Object.assign(this, { db, keysFile, bound, now, autoEnrollment, windowsUpdate, windowsPackage });
     this.busy = false;
     this.attempts = new Map();
+    this.updateAttempts=new Map();this.activeDownloads=0;
   }
   async handle(request, response, url) {
-    if(url.pathname==='/api/agent-updates/windows')return this.updates(request,response);
+    if(['/api/agent-updates/windows','/api/agent-updates/windows/package'].includes(url.pathname))return this.updates(request,response,url);
     const discovery = url.pathname === '/api/agent-discovery';
     if (!discovery && url.pathname !== '/api/agent-reports') return false;
     const reply = (status, body) => { response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); response.end(JSON.stringify(body)); };
@@ -81,7 +82,7 @@ export class AgentEnrollment {
     const known=await this.db.prepare('SELECT id,key_revoked FROM agent_reports WHERE report_key_hash=?').bind(digest).first();
     return known?{resourceId:known.id,revoked:!!known.key_revoked}:null;
   }
-  async updates(request,response){
+  async updates(request,response,url){
     const reply=(status,body)=>{response.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify(body));};
     if(request.method!=='GET'){reply(405,{code:'METHOD_NOT_ALLOWED'});return true;}
     if(request.headers.origin||request.headers.cookie){reply(403,{code:'MACHINE_AUTH_REQUIRED'});return true;}
@@ -89,6 +90,22 @@ export class AgentEnrollment {
     const key=String(request.headers.authorization||'').match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
     try{
       const ticket=await this.ticket(key);if(!ticket||ticket.revoked){reply(401,{code:'INVALID_REPORT_KEY'});return true;}
+      if(url.pathname.endsWith('/package')){
+        const digest=url.searchParams.get('sha256');
+        if(url.searchParams.size!==1||!/^[a-f0-9]{64}$/.test(digest||'')){reply(400,{code:'INVALID_UPDATE_DIGEST'});return true;}
+        const keyHash=enrollmentHash(key),now=this.now();for(const [k,t]of this.updateAttempts)if(now-t>=10000)this.updateAttempts.delete(k);
+        if(this.activeDownloads>=2||this.updateAttempts.has(keyHash)){response.setHeader('Retry-After','10');reply(429,{code:'RETRY_LATER'});return true;}
+        this.updateAttempts.set(keyHash,now);this.activeDownloads++;let handedOff=false,released=false;
+        const release=()=>{if(!released){released=true;this.activeDownloads--;}};
+        request.setTimeout?.(600000,()=>request.destroy());
+        try{
+          const result=await this.windowsPackage(digest);if(!result)throw Error('UPDATE_NOT_AVAILABLE');
+          if(response.destroyed)return true;
+          response.once?.('finish',release);response.once?.('close',release);
+          response.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':result.body.length,'Content-Disposition':`attachment; filename="${result.asset.name}"`,'Cache-Control':'no-store'});
+          response.end(result.body);handedOff=true;if(!response.once)release();return true;
+        }finally{if(!handedOff)release();}
+      }
       const update=await this.windowsUpdate();if(!update){reply(503,{code:'UPDATE_NOT_AVAILABLE'});return true;}
       reply(200,update);
     }catch{reply(503,{code:'UPDATE_UNAVAILABLE'});}

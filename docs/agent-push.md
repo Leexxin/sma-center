@@ -57,4 +57,6 @@ SMA_CENTER_DATA_DIR=/data node deploy/agent-enrollment-cli.mjs revoke --resource
 
 相同设备重启、重装后复用凭据，不重复生成通知。忽略降频但可以重新考虑；CLI 的 `revoke --resource-id` 同时撤销自动登记身份。关闭新登记后，已经登记且未撤销的设备仍可继续上报。
 
-`GET /api/agent-updates/windows` 仅向已登记的设备凭据提供 Windows 最新已发布 MSI 元数据（版本、URL、大小、SHA-256）。不接受浏览器会话，不提供所有者权限。使用现有内网分享，否则返回官方附件地址；GitHub 目录检查按 15 分钟缓存并合并并发请求。仅发布附件能进入在线升级，不把未发布候选列为正式版本。
+`GET /api/agent-updates/windows` 仅向已登记的设备凭据提供 Windows 最新已发布 MSI 元数据（版本、相对下载路径、大小、SHA-256）。不接受浏览器会话，不提供所有者权限。下载由同源受鉴权代理完成，中心读取内网镜像（附件缺失时回源官方）并验证摘要，不下发分享标识；GitHub 目录检查按 15 分钟缓存并合并并发请求。仅发布附件能进入在线升级，不把未发布候选列为正式版本。
+
+设备下载代理 `/api/agent-updates/windows/package?sha256=...` 仅接受设备凭据与已发布 Windows MSI 摘要，验证完整附件后返回字节；最多两个并发下载，同一身份十秒限速。设备凭据不发给分享服务器或外站，分享写权限不授予设备。升级下载不会修改所有者的版本同步任务进度。
