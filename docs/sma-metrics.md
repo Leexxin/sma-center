@@ -40,3 +40,7 @@ Windows 的 `bootTimeSeconds` 由时钟与运行时间推导，实测相邻快�
 ## Agent 主动上报扩展
 
 新增通知待确认与推送模式，既有拉取采集继续保留。设备仅上报不自动创建卡片；所有者在通知中确认后接入。安装、指标时效、备份及回退边界见 [Agent 主动上报](agent-push.md)。
+
+## 主机资料与资产对账
+
+白名单增加可选 OS 名称/版本、内核/构建号、系统身份摘要、SMBIOS UUID、网卡 MAC/IP。旧 Agent 缺失字段保持未知。server_observations 保存最新实测和源时间；每分钟将资源状态与实测对齐，虚拟化分配容量与来宾可见容量分别保留。见 [服务器一致性闭环](server-consistency-loop.md)。
