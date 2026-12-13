@@ -16,3 +16,10 @@ test('any failed VM config read or missing expected VM prevents publication',asy
 test('duplicate VM IDs and path injection are rejected',async()=>{await assert.rejects(collectProxmox(config,async path=>path.startsWith('/cluster/')?[rows[0],rows[0]]:api(path)),/DUPLICATE_VM/);await assert.rejects(collectProxmox(config,async path=>path.startsWith('/cluster/')?[{...rows[0],node:'../other'}]:api(path)),/INVALID_VM/);});
 test('unknown disk sizes remain unknown rather than zero',()=>{const result=vmRecord(rows[0],{scsi0:'local:disk,size=not-a-size'});assert.equal(result.disks[0].allocatedBytes,null);});
 test('private token files required and failed refresh leaves last good manifest intact',async()=>{const dir=mkdtempSync(join(tmpdir(),'pve-inventory-test-')),tokenFile=join(dir,'token');writeFileSync(tokenFile,'invalid',{mode:0o644});assert.throws(()=>secureGetter({...config,tokenFile}),/NOT_PRIVATE/);chmodSync(tokenFile,0o600);assert.throws(()=>secureGetter({...config,tokenFile}),/INVALID_PVE_TOKEN/);const path=join(dir,'inventory-source.json'),last=join(dir,'inventory-authority.json');writeFileSync(last,'last-good');writeFileSync(path,JSON.stringify({...config,tokenFile}));await assert.rejects(refreshProxmox(path));assert.equal(readFileSync(last,'utf8'),'last-good');});
+
+test('QEMU reads current configuration and reports active allocation separately from pending settings',async()=>{
+ const seen=[];
+ const out=await collectProxmox(config,async path=>{seen.push(path);return api(path);});
+ assert.ok(seen.includes('/nodes/pve/qemu/100/config?current=1'));
+ assert.equal(out.vms[0].memoryAllocatedBytes,rows[0].maxmem);
+});

@@ -8,4 +8,4 @@ ConditionPathExists=/var/lib/docker/volumes/sma-center-data/_data/inventory-sour
 Type=oneshot
 UMask=0077
 TimeoutStartSec=60
-ExecStart=/usr/bin/docker run --rm --user 1000:1000 --network host --mount type=volume,source=sma-center-data,target=/data --mount type=bind,source=/opt/sma-inventory-refresh,target=/refresh,readonly --entrypoint node sma-center:consistency-ed9baa8 /refresh/scripts/refresh-proxmox-inventory.mjs /data/inventory-source.json
+ExecStart=/usr/bin/docker run --rm --user 1000:1000 --network host --add-host leexxinn.pve:192.168.33.2 --mount type=volume,source=sma-center-data,target=/data --mount type=bind,source=/opt/sma-inventory-refresh,target=/refresh,readonly --entrypoint node sma-center:consistency-ed9baa8 /refresh/scripts/refresh-proxmox-inventory.mjs /data/inventory-source.json

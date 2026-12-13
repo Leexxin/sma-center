@@ -30,7 +30,7 @@ test('unique MAC binds while allocation and guest capacities stay separate',()=>
  const changed=authority([{...asset,cpuAllocated:8,memoryAllocatedBytes:8*1073741824}]);const row=compareInventory([resource],[obs()],[],changed,now).rows[0];
  assert.ok(row.issues.includes('cpu_allocation_differs'));assert.ok(row.issues.includes('memory_allocation_differs'));assert.equal(row.observation.logicalCpuCount,4);
 });
-test('IP alone does not bind; duplicate machine identity blocks automatic binding',()=>{
+test('IP alone does not bind; shared VM identity cannot be claimed twice',()=>{
  const o=obs();o.facts.interfaces=[];assert.equal(compareInventory([resource],[o],[],authority(),now).bindingsToWrite.length,0);
  const dup=compareInventory([resource,{...resource,id:'other'}],[obs(),obs('other')],[],authority(),now);assert.ok(dup.rows.every(r=>r.issues.includes('duplicate_machine_identity')));assert.equal(dup.bindingsToWrite.length,0);
 });
@@ -72,4 +72,25 @@ test('dry-run leaves resources and dirty rows unchanged',async()=>{
 });
 test('compare-and-swap protects concurrent resource edits',async()=>{
  const db=await fixture();await add(db);const wrapped={prepare:sql=>db.prepare(sql),batch:async ops=>{await db.prepare("UPDATE resources SET updated_at=2,status='warning' WHERE id='r'").run();return db.batch(ops);}};await reconcileOwner(wrapped,'owner',null,{now});const row=await db.prepare('SELECT agent_url,status FROM resources').first();assert.equal(row.status,'warning');assert.equal(row.agent_url,'http:192.0.2.1:9108');assert.equal((await db.prepare('SELECT COUNT(*) n FROM inventory_reconcile_changes').first()).n,0);
+});
+
+test('saved VMID remains visible when the authority is temporarily unavailable',()=>{
+ const binding={resource_id:'r',source_id:'pve:cluster',asset_id:'qemu:100',binding_basis:'unique-mac',updated_at:now-60000};
+ const result=compareInventory([resource],[obs()],[binding],null,now);
+ assert.equal(result.rows[0].binding.assetId,'qemu:100');assert.equal(result.rows[0].binding.sourceId,'pve:cluster');
+ assert.ok(result.rows[0].issues.includes('authority_unavailable'));assert.ok(!result.rows[0].issues.includes('unbound_asset'));
+});
+test('PVE display names and normal guest memory reservation are not identity mismatches',()=>{
+ const o=obs();o.facts.memoryTotalBytes=3.3*1073741824;
+ const result=compareInventory([resource],[o],[],authority([{...asset,name:'Production database'}]),now);
+ assert.equal(result.rows[0].asset.name,'Production database');assert.equal(result.rows[0].observation.hostname,'guest');
+ assert.ok(!result.rows[0].issues.includes('hostname_differs'));assert.ok(!result.rows[0].issues.includes('memory_allocation_differs'));
+});
+
+test('cloned OS machine IDs do not block distinct VM identities proven by unique MACs',()=>{
+ const second=obs('r2');second.facts.interfaces=[{name:'ens18',mac:'bc:24:11:00:00:02',addresses:['192.0.2.2'],up:true}];
+ const a=authority([asset,{...asset,vmid:101,macAddresses:['bc:24:11:00:00:02']}]);
+ const result=compareInventory([resource,{...resource,id:'r2'}],[obs(),second],[],a,now);
+ assert.equal(result.bindingsToWrite.length,2);assert.ok(result.rows.every(r=>r.issues.includes('duplicate_machine_identity')));
+ assert.notEqual(result.rows[0].asset.id,result.rows[1].asset.id);
 });

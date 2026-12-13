@@ -48,6 +48,11 @@ test('inventory page authenticates, isolates owners and renders desktop/mobile f
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await delay(300);
   assert(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'));
   writeFileSync(join(out,'inventory-mobile.png'),Buffer.from((await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'));
+  await reconcileOwner(db,owner,null);
+  await call('Page.reload',{ignoreCache:true});
+  let retained=false;for(let i=0;i<100;i++){if(await evaluate("document.body.innerText.includes('VMID 100') && document.body.innerText.includes('\u5e73\u53f0\u4fe1\u606f\u5f85\u5237\u65b0')")){retained=true;break;}await delay(100);}assert(retained);
+  assert(!(await evaluate('document.body.innerText')).includes('\u672a\u7ed1\u5b9a'));
+  writeFileSync(join(out,'inventory-platform-unavailable.png'),Buffer.from((await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'));
   assert.deepEqual(errors,[]);
   const removed=await fetch(origin+'/api/resources/vm-one',{method:'DELETE',headers:{Cookie:'sma_center_totp='+cookie,Origin:origin}});assert(removed.ok);
   const empty=await(await fetch(origin+'/api/resources',{headers:{Cookie:'sma_center_totp='+cookie}})).json();assert.deepEqual(empty,[]);

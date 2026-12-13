@@ -39,7 +39,7 @@ export function nativePage(title, subtitle, content, options = {}) {
     ["notifications", "通知", "events"],
     ["events", "事件", "events"],
     ["sources", "数据连接", "signal"],
-    ["inventory", "服务器对账", "shield"],
+    ["inventory", "服务器同步", "shield"],
     ["gallery", "卡片管理", "grid"],
     ["plugins", "插件", "resources"],
   ]
