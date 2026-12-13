@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh complete VM inventory with read-only Proxmox API
+After=docker.service network-online.target
+Requires=docker.service
+ConditionPathExists=/var/lib/docker/volumes/sma-center-data/_data/inventory-source.json
+
+[Service]
+Type=oneshot
+UMask=0077
+TimeoutStartSec=60
+ExecStart=/usr/bin/docker run --rm --user 1000:1000 --network host --mount type=volume,source=sma-center-data,target=/data --mount type=bind,source=/opt/sma-inventory-refresh,target=/refresh,readonly --entrypoint node sma-center:consistency-ed9baa8 /refresh/scripts/refresh-proxmox-inventory.mjs /data/inventory-source.json

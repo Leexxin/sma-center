@@ -19,7 +19,7 @@
 
 ## 外部清单接入
 
-自托管从现有数据卷 `/data/inventory-authority.json` 读取规范化清单。由实际虚拟化管理工具的只读采集器原子写入该文件；当前没有内置 PVE/VMware 自动采集器，不能把手工一次性清单称为持续自动同步。
+自托管从现有数据卷 `/data/inventory-authority.json` 读取规范化清单。由实际虚拟化管理工具的只读采集器原子写入该文件；另提供可选 Proxmox 只读采集器（见下文）；当前尚未连接真实平台，不能把手工一次性清单称为持续自动同步。
 
 ```json
 {
@@ -55,3 +55,25 @@
 新增 `0012_server_consistency.sql`，自托管启动事务迁移，旧数据保留。生产更新前备份完整数据卷与现有镜像/源码；恢复修复项时先停闭环，按单条归档及当前版本对比恢复，不把旧整库直接覆盖新数据。整卷备份仍须包含 secrets、TOTP、OIDC 和数据库的一致快照，保密保留。
 
 本地执行 `npm test`、`npm run lint`、`npm run build`。隔离真实浏览器验收：`SMA_CENTER_INVENTORY_BROWSER_TEST=1 node --test tests/inventory-browser.test.mjs`。浏览器测试只创建临时目录与测试认证，禁止指向生产卷。
+
+## 可选 Proxmox 只读采集器（尚未接入真实平台）
+
+`scripts/refresh-proxmox-inventory.mjs` 仅用 GET 读取根路径有效权限、集群 VM 清单和每台 QEMU/LXC 配置。权限必须有 VM.Audit、Sys.Audit，并由管理员明确确认 API 可见范围覆盖整个集群；模板不纳入运行实例清单。任一 VM 配置读取失败、重复 ID、预期 VM 缺失或超时，都不覆盖上一份有效清单。最长采集 45 秒，响应上限 2 MB；HTTPS 校验证书，不跟随重定向。
+
+配置文件 `/data/inventory-source.json` 示例（须按真实平台填写）：
+
+```json
+{
+  "provider": "proxmox",
+  "sourceId": "pve:production",
+  "baseUrl": "https://pve.example:8006",
+  "tokenFile": "/data/proxmox-readonly.token",
+  "caFile": "/data/proxmox-root-ca.pem",
+  "confirmFullClusterScope": true,
+  "expectedVmIds": ["qemu:100", "lxc:101"]
+}
+```
+
+Token 文件仅保存 `user@realm!token-id=token-secret`，权限 0600、UID 1000 可读；示例不是实际凭据。不能把“读取到了部分 VM”当作已覆盖所有虚拟机。CA 文件用于校验自签名平台证书，不关闭 TLS 校验。
+
+可用 `deploy/server-inventory-refresh.service` 与 `.timer` 每分钟调用采集器。当前部署示例使用已有镜像 `sma-center:consistency-ed9baa8`，代码目录只读挂载 `/opt/sma-inventory-refresh`，数据写入原 `sma-center-data`；运行用户 1000。配置文件不存在时 systemd 条件跳过；未取得实际平台入口、只读访问与范围确认前，不启用 timer。真实平台接入后必须实测请求权限、清单完整性、节点迁移/停机和连续刷新，现有模拟测试不代替这些验收。

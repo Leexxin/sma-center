@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh authoritative VM inventory every minute
+
+[Timer]
+OnBootSec=60
+OnUnitInactiveSec=60
+AccuracySec=2
+Unit=server-inventory-refresh.service
+
+[Install]
+WantedBy=timers.target
