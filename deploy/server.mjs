@@ -8,6 +8,7 @@ import { OidcProvider, ssoNext } from './oidc.mjs';
 import { TotpAuth } from './totp-auth.mjs';
 import { REFERRER_POLICY, validWriteOrigin } from './request-origin.mjs';
 import { setupPage, enrollPage, loginPage, securityPage } from './auth-pages.mjs';
+import { releaseService } from '../lib/release-sync.mjs';
 import { AgentEnrollment } from './agent-enrollment.mjs';
 const directory = process.env.SMA_CENTER_DATA_DIR || new URL('../.sma-center-data/', import.meta.url).pathname;
 process.env.SMA_CENTER_DATA_DIR ||= directory;
@@ -18,7 +19,7 @@ const secrets = JSON.parse(readFileSync(secretsFile, 'utf8'));
 process.env.SMA_CREDENTIAL_KEY = secrets.credential;
 const { env: { DB: consoleDb } } = await import('./sqlite-env.mjs');
 const auth = new TotpAuth(directory, secrets.session);
-const agentEnrollment = new AgentEnrollment({ db: consoleDb, keysFile: join(directory, 'agent-enrollment-keys.json'), bound: () => auth.state.bound });
+const agentEnrollment = new AgentEnrollment({ db: consoleDb, keysFile: join(directory, 'agent-enrollment-keys.json'), bound: () => auth.state.bound, autoEnrollment: process.env.SMA_CENTER_AGENT_AUTO_ENROLLMENT === 'true', windowsUpdate:()=>releaseService().windowsUpdateManifest() });
 if (process.argv[2] === 'reset-2fa') { auth.reset(); console.log('2FA reset. Read /data/setup-code.txt to bind again.'); process.exit(0); }
 if (process.argv.length > 2) throw new Error('Only the server-side reset-2fa command is supported.');
 const ssoIssuer = process.env.SMA_CENTER_SSO_ISSUER;

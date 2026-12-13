@@ -435,3 +435,5 @@ SMA_CENTER_BROWSER_TEST=1 npm test
 ## SSO 持久授权索引
 
 新增 `/data/oidc-sessions.json`，只持久保存令牌摘要索引和截止期限，完整数据卷备份包含，页面 JSON 不含。TOTP、SSO 客户端、签名私钥与加密主密钥保持，见 [续期说明](sso-session-renewal.md)。
+
+`SMA_CENTER_AGENT_AUTO_ENROLLMENT=true` 启用安装后的设备自登记，默认关闭。适用于受控内网；新设备进入待确认通知，管理员确认后接入。保持 TOTP 绑定与原数据卷，不需要重新绑定或轮换已有设备凭据。详见 [自动登记与上报](agent-push.md)。Windows Agent 的在线升级元数据接口使用设备凭据，不向浏览器发放中心令牌。

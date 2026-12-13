@@ -50,3 +50,11 @@ SMA_CENTER_DATA_DIR=/data node deploy/agent-enrollment-cli.mjs revoke --resource
 开发验证与目标测试环境记录见 `deployment-status.md`。未发布或未部署到生产时，不应将当前候选代码当成正式安装包。
 
 编辑推送主机后返回的资源信息保留服务端计算的推送状态，不能因本机 Agent URL 留空而误显示为未配置。
+
+## 安装后自动登记
+
+显式设置 `SMA_CENTER_AGENT_AUTO_ENROLLMENT=true` 可开放 `/api/agent-discovery` 首次登记；默认关闭，不改变旧的每机签发流程。Agent 安装器本地生成随机凭据，首次有效快照在同一次数据库写入中保存凭据摘要与待确认通知。按新设备来源五秒限速、最多 100 个待确认，拒绝浏览器 Cookie/Origin、不合法/过期快照及已撤销身份。新设备不能自行创建资源或卡片。数据卷备份须包含新增的 `report_key_hash` 和 `key_revoked`；原始凭据仅在设备端。
+
+相同设备重启、重装后复用凭据，不重复生成通知。忽略降频但可以重新考虑；CLI 的 `revoke --resource-id` 同时撤销自动登记身份。关闭新登记后，已经登记且未撤销的设备仍可继续上报。
+
+`GET /api/agent-updates/windows` 仅向已登记的设备凭据提供 Windows 最新已发布 MSI 元数据（版本、URL、大小、SHA-256）。不接受浏览器会话，不提供所有者权限。使用现有内网分享，否则返回官方附件地址；GitHub 目录检查按 15 分钟缓存并合并并发请求。仅发布附件能进入在线升级，不把未发布候选列为正式版本。

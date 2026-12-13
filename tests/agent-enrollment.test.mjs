@@ -79,3 +79,25 @@ test('concurrent board deletion during approval rolls back resource creation and
  assert.equal(await count('resources'),2);
  assert.equal((await db.prepare('SELECT state FROM agent_reports WHERE id=?').bind(raceId).first()).state,'pending');
 });
+
+test('automatic discovery creates only a pending identity; persists, throttles and respects revocation',async()=>{
+ const deviceKey='z'.repeat(43),automatic=new AgentEnrollment({db,keysFile,now:()=>now,autoEnrollment:true,windowsUpdate:async()=>({version:'0.3.3-rc.1',sha256:'1'.repeat(64),size:100,url:'https://mirror.invalid/sma.msi'})});
+ const call=async(path,key=deviceKey,method='POST',data=snapshot())=>{
+  const req=Readable.from(method==='POST'?[Buffer.from(JSON.stringify(data))]:[]);req.method=method;req.headers={'content-type':'application/json',authorization:`Bearer ${key}`};req.socket={remoteAddress:'192.0.2.90'};
+  let status,body;const res={setHeader(){},writeHead(n){status=n},end(b){body=JSON.parse(b)}};await automatic.handle(req,res,new URL('http://center'+path));return{status,body};
+ };
+ const before=await count('resources');now+=6000;
+ assert.equal((await call('/api/agent-reports')).status,401);
+ assert.equal((await call('/api/agent-updates/windows',deviceKey,'GET')).status,401);
+ assert.equal((await call('/api/agent-discovery')).body.state,'pending');
+ assert.equal(await count('resources'),before);
+ const row=await db.prepare('SELECT * FROM agent_reports WHERE report_key_hash=?').bind(enrollmentHash(deviceKey)).first();assert(row);assert.equal(row.agent_url,'http://192.0.2.90:9108');assert(!row.snapshot.includes(deviceKey));
+ assert.equal((await call('/api/agent-discovery','y'.repeat(43))).status,429);
+ const restarted=new AgentEnrollment({db,keysFile,now:()=>now,autoEnrollment:false});assert.equal((await restarted.ticket(deviceKey)).resourceId,row.id);
+ assert.equal((await call('/api/agent-updates/windows',deviceKey,'GET')).body.version,'0.3.3-rc.1');
+ await automatic.decide(row.id,'ignore');now+=6000;assert.equal((await call('/api/agent-discovery')).body.state,'ignored');
+ await db.prepare('UPDATE agent_reports SET key_revoked=1 WHERE id=?').bind(row.id).run();now+=6000;
+ assert.equal((await call('/api/agent-discovery')).status,401);assert.equal((await call('/api/agent-updates/windows',deviceKey,'GET')).status,401);
+ writeFileSync(keysFile,JSON.stringify([{hash:enrollmentHash('v'.repeat(43)),resourceId:'revoked-manual',revoked:true}]));
+ assert.equal((await call('/api/agent-discovery','v'.repeat(43))).status,401);
+});

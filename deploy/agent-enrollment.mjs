@@ -14,27 +14,32 @@ const owner = 'selfhost:admin';
 
 // Keys are issued per device; none of these requests can create resources or cards.
 export class AgentEnrollment {
-  constructor({ db, keysFile, bound = () => true, now = Date.now }) {
-    Object.assign(this, { db, keysFile, bound, now });
+  constructor({ db, keysFile, bound = () => true, now = Date.now, autoEnrollment = false, windowsUpdate = async () => null }) {
+    Object.assign(this, { db, keysFile, bound, now, autoEnrollment, windowsUpdate });
     this.busy = false;
     this.attempts = new Map();
   }
   async handle(request, response, url) {
-    if (url.pathname !== '/api/agent-reports') return false;
+    if(url.pathname==='/api/agent-updates/windows')return this.updates(request,response);
+    const discovery = url.pathname === '/api/agent-discovery';
+    if (!discovery && url.pathname !== '/api/agent-reports') return false;
     const reply = (status, body) => { response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); response.end(JSON.stringify(body)); };
     if (request.method !== 'POST') { reply(405, { code: 'METHOD_NOT_ALLOWED' }); return true; }
     if (request.headers.origin || request.headers.cookie) { reply(403, { code: 'MACHINE_AUTH_REQUIRED' }); return true; }
     if (!this.bound()) { reply(503, { code: 'CENTER_NOT_BOUND' }); return true; }
     const key = String(request.headers.authorization || '').match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
-    let tickets = [];
-    try { tickets = JSON.parse(readFileSync(this.keysFile, 'utf8')); } catch { /* disabled until keys are issued */ }
     const digest = enrollmentHash(key || '');
-    const ticket = Array.isArray(tickets) && tickets.find(t => typeof t.hash === 'string' && /^[a-f0-9]{64}$/.test(t.hash) && timingSafeEqual(Buffer.from(t.hash, 'hex'), Buffer.from(digest, 'hex')) && !t.revoked);
-    if (!key || !ticket) { reply(401, { code: 'INVALID_REPORT_KEY' }); return true; }
+    let ticket = await this.ticket(key);
+    if(ticket?.revoked){reply(401,{code:'REPORT_KEY_REVOKED'});return true;}
+    if (!key || (!ticket && !(discovery && this.autoEnrollment))) { reply(401, { code: 'INVALID_REPORT_KEY' }); return true; }
     const now = this.now();
     for (const [hash, time] of this.attempts) if (now - time >= 5000) this.attempts.delete(hash);
-    if (this.busy || this.attempts.has(digest)) { response.setHeader('Retry-After', '5'); reply(429, { code: 'RETRY_LATER' }); return true; }
-    this.attempts.set(digest, now);
+    const remote = String(request.socket?.remoteAddress || 'unknown');
+    const bucket = ticket ? digest : 'new:'+remote;
+    if (this.busy || this.attempts.has(bucket)) { response.setHeader('Retry-After', '5'); reply(429, { code: 'RETRY_LATER' }); return true; }
+    this.attempts.set(bucket, now);
+    const newIdentity = !ticket;
+    ticket ||= {resourceId:randomUUID()};
     this.busy = true;
     request.setTimeout?.(10_000, () => request.destroy());
     try {
@@ -57,13 +62,36 @@ export class AgentEnrollment {
       const baseline = previous && now - previous.last_seen <= 90_000 ? JSON.parse(previous.snapshot) : undefined;
       const value = { ...current, metrics: metrics(current, baseline) };
       const ip = String(request.socket?.remoteAddress || '').replace(/^::ffff:/,'');
-      const address = ticket.agentUrl || (isIP(ip) ? `http://${ip.includes(':') ? `[${ip}]` : ip}` : '');
-      await db.prepare(`INSERT INTO agent_reports (id,user_id,name,agent_url,state,snapshot,last_seen,created_at,resource_id)
-        VALUES (?,?,?,?,'pending',?,?,?,NULL) ON CONFLICT(id) DO UPDATE SET name=excluded.name,snapshot=excluded.snapshot,last_seen=excluded.last_seen`)
-        .bind(ticket.resourceId, owner, current.hostname, address, JSON.stringify(value), now, now).run();
+      const address = ticket.agentUrl || (isIP(ip) ? `http://${ip.includes(':') ? `[${ip}]` : ip}:9108` : '');
+      await db.prepare(`INSERT INTO agent_reports (id,user_id,name,agent_url,state,snapshot,last_seen,created_at,resource_id,report_key_hash)
+        VALUES (?,?,?,?,'pending',?,?,?,NULL,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,snapshot=excluded.snapshot,last_seen=excluded.last_seen`)
+        .bind(ticket.resourceId, owner, current.hostname, address, JSON.stringify(value), now, now, newIdentity ? digest : null).run();
       reply(200, { state: previous?.state || 'pending', nextReportSeconds: 30 });
     } catch { reply(503, { code: 'REPORT_UNAVAILABLE' }); }
     finally { request.setTimeout?.(0); this.busy = false; }
+    return true;
+  }
+
+  async ticket(key){
+    if(!/^[A-Za-z0-9_-]{43}$/.test(key||''))return null;
+    const digest=enrollmentHash(key);let tickets=[];
+    try{tickets=JSON.parse(readFileSync(this.keysFile,'utf8'));}catch{}
+    const manual=Array.isArray(tickets)&&tickets.find(t=>typeof t.hash==='string'&&/^[a-f0-9]{64}$/.test(t.hash)&&timingSafeEqual(Buffer.from(t.hash,'hex'),Buffer.from(digest,'hex')));
+    if(manual)return manual;
+    const known=await this.db.prepare('SELECT id,key_revoked FROM agent_reports WHERE report_key_hash=?').bind(digest).first();
+    return known?{resourceId:known.id,revoked:!!known.key_revoked}:null;
+  }
+  async updates(request,response){
+    const reply=(status,body)=>{response.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify(body));};
+    if(request.method!=='GET'){reply(405,{code:'METHOD_NOT_ALLOWED'});return true;}
+    if(request.headers.origin||request.headers.cookie){reply(403,{code:'MACHINE_AUTH_REQUIRED'});return true;}
+    if(!this.bound()){reply(503,{code:'CENTER_NOT_BOUND'});return true;}
+    const key=String(request.headers.authorization||'').match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
+    try{
+      const ticket=await this.ticket(key);if(!ticket||ticket.revoked){reply(401,{code:'INVALID_REPORT_KEY'});return true;}
+      const update=await this.windowsUpdate();if(!update){reply(503,{code:'UPDATE_NOT_AVAILABLE'});return true;}
+      reply(200,update);
+    }catch{reply(503,{code:'UPDATE_UNAVAILABLE'});}
     return true;
   }
 
