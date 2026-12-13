@@ -441,3 +441,5 @@ SMA_CENTER_BROWSER_TEST=1 npm test
 ## 服务器一致性闭环
 
 后台采样启用时每分钟执行，新增 `/inventory` 对账入口和迁移 0012。`SMA_CENTER_CONSISTENCY_ENABLED=false` 仅关闭对账写入。字段口径、外部清单、备份及清理边界见 [服务器一致性闭环](server-consistency-loop.md)。外部清单入口尚未确认时，不能宣称覆盖全部虚拟机。
+
+Compose 通过 `.env` 的 `SMA_CENTER_AGENT_AUTO_ENROLLMENT` 控制首次登记，未设置为 false。启用时设为 true 并重建中心容器；无需更换外部数据卷、重置 TOTP 或改变 SSO 客户端。
