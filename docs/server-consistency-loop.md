@@ -21,7 +21,7 @@ VM ID 使用 `sourceId + kind + vmid`，节点迁移不改变标识。
 
 ## 外部清单接入
 
-自托管从现有数据卷 `/data/inventory-authority.json` 读取规范化清单。由实际虚拟化管理工具的只读采集器原子写入该文件；另提供可选 Proxmox 只读采集器（见下文）；当前尚未连接真实平台，不能把手工一次性清单称为持续自动同步。
+自托管从现有数据卷 `/data/inventory-authority.json` 读取规范化清单。由实际虚拟化管理工具的只读采集器原子写入该文件；另提供 Proxmox 只读采集器（见下文）。当前 .124 已接通 pve:leexxinn，每分钟读取实际 9 台运行实例；部署详情与验收边界见 [部署核对记录](deployment-status.md)。
 
 ```json
 {
@@ -58,7 +58,7 @@ VM ID 使用 `sourceId + kind + vmid`，节点迁移不改变标识。
 
 本地执行 `npm test`、`npm run lint`、`npm run build`。隔离真实浏览器验收：`SMA_CENTER_INVENTORY_BROWSER_TEST=1 node --test tests/inventory-browser.test.mjs`。浏览器测试只创建临时目录与测试认证，禁止指向生产卷。
 
-## 可选 Proxmox 只读采集器（尚未接入真实平台）
+## Proxmox 只读采集器
 
 `scripts/refresh-proxmox-inventory.mjs` 仅用 GET 读取根路径有效权限、集群 VM 清单和每台 QEMU/LXC 配置。权限必须有 VM.Audit、Sys.Audit，并由管理员明确确认 API 可见范围覆盖整个集群；模板不纳入运行实例清单。任一 VM 配置读取失败、重复 ID、预期 VM 缺失或超时，都不覆盖上一份有效清单。最长采集 45 秒，响应上限 2 MB；HTTPS 校验证书，不跟随重定向。
 
@@ -78,4 +78,4 @@ VM ID 使用 `sourceId + kind + vmid`，节点迁移不改变标识。
 
 Token 文件仅保存 `user@realm!token-id=token-secret`，权限 0600、UID 1000 可读；示例不是实际凭据。不能把“读取到了部分 VM”当作已覆盖所有虚拟机。CA 文件用于校验自签名平台证书，不关闭 TLS 校验。
 
-可用 `deploy/server-inventory-refresh.service` 与 `.timer` 每分钟调用采集器。当前部署示例使用已有镜像 `sma-center:consistency-ed9baa8`，代码目录只读挂载 `/opt/sma-inventory-refresh`，数据写入原 `sma-center-data`；运行用户 1000。配置文件不存在时 systemd 条件跳过；未取得实际平台入口、只读访问与范围确认前，不启用 timer。真实平台接入后必须实测请求权限、清单完整性、节点迁移/停机和连续刷新，现有模拟测试不代替这些验收。
+可用 `deploy/server-inventory-refresh.service` 与 `.timer` 每分钟调用采集器。当前部署示例使用已有镜像 `sma-center:consistency-ed9baa8`，代码目录只读挂载 `/opt/sma-inventory-refresh`，数据写入原 `sma-center-data`；运行用户 1000。配置文件不存在时 systemd 条件跳过；未取得实际平台入口、只读访问与范围确认前，不启用 timer。真实平台接入后必须实测请求权限、清单完整性和连续刷新。当前部署已完成这些核验；节点迁移/停机故障注入尚未执行，模拟测试不代替该项生产验收。
