@@ -258,3 +258,12 @@ test("notification overlay separates read/archive from host approval and isolate
     /INVALID_ACTION/,
   );
 });
+test('offline tasks expire without worker contact and terminal retries cannot overwrite failure',async()=>{
+ now+=86400001;
+ const result=await call('/api/agent-fleet','GET',null,true);
+ const job=result.body.jobs[0];assert.equal(job.state,'failed');assert.equal(job.failureCode,'TASK_EXPIRED');
+ const late=await call(`/api/agent-managed/jobs/${job.id}/progress`,'POST',{sequence:2,state:'succeeded',progress:100,line:'SMA service healthy at target version'});
+ assert.equal(late.body.closed,true);assert.equal((await db.prepare('SELECT state FROM agent_update_jobs WHERE id=?').bind(job.id).first()).state,'failed');
+ await db.prepare('UPDATE agent_reports SET resource_id=NULL WHERE id=?').bind(id).run();
+ const notice=(await new Notifications(db,enrollment).list(owner)).find(r=>r.type==='discovery');assert.equal(notice.state,'removed');
+});

@@ -33,7 +33,7 @@ export class Notifications {
           sourceId: r.id,
           type: "discovery",
           title: r.name,
-          state: r.state,
+          state: r.state === "accepted" && !r.resource_id ? "removed" : r.state,
           createdAt: r.created_at,
           lastSeen: r.last_seen,
           resourceId: r.resource_id,

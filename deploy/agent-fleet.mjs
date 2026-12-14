@@ -86,7 +86,16 @@ export class AgentFleet {
       .bind(userId, id)
       .first();
   }
+  async expire(userId) {
+    await this.db
+      .prepare(
+        "UPDATE agent_update_jobs SET state='failed',failure_code='TASK_EXPIRED',finished_at=?,updated_at=? WHERE user_id=? AND created_at<? AND state NOT IN ('succeeded','failed','canceled')",
+      )
+      .bind(this.now(), this.now(), userId, this.now() - 86400000)
+      .run();
+  }
   async queue(userId, resourceId, packageId) {
+    await this.expire(userId);
     const node = await this.node(userId, resourceId);
     const pkg = await this.db
       .prepare("SELECT * FROM agent_update_packages WHERE id=? AND user_id=?")
@@ -234,10 +243,13 @@ export class AgentFleet {
         .first();
       if (!job) throw Error("NOT_FOUND");
       if (m[2] === "package" && request.method === "GET") {
+        if (terminal.includes(job.state)) {
+          reply(response, 200, { ok: true, closed: true });
+          return true;
+        }
         if (
-          terminal.includes(job.state) ||
           JSON.parse(Buffer.from(job.manifest, "base64url")).expiresAt <
-            this.now()
+          this.now()
         )
           throw Error("TASK_CLOSED");
         const bytes = readFileSync(join(this.directory, job.sha256 + ".deb"));
@@ -279,8 +291,11 @@ export class AgentFleet {
           reply(response, 200, { ok: true, duplicate: true });
           return true;
         }
+        if (terminal.includes(job.state)) {
+          reply(response, 200, { ok: true, closed: true });
+          return true;
+        }
         if (
-          terminal.includes(job.state) ||
           b.progress < job.progress ||
           (b.state !== "failed" &&
             stages.indexOf(b.state) < stages.indexOf(job.state))
@@ -335,6 +350,7 @@ export class AgentFleet {
     if (!url.pathname.startsWith("/api/agent-fleet")) return false;
     try {
       if (url.pathname === "/api/agent-fleet" && request.method === "GET") {
+        await this.expire(userId);
         const resources = (
           await this.db
             .prepare(

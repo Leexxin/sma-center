@@ -23,6 +23,7 @@ const labels: Record<string, string> = {
   pending: "待确认",
   accepted: "已接入",
   ignored: "已忽略",
+  removed: "资源已移除",
   queued: "排队中",
   preparing: "准备中",
   restoring: "服务恢复中",
@@ -350,7 +351,8 @@ export default function NotificationsPage({
                         </button>
                       </div>
                     </>
-                  ) : current.state === "ignored" ? (
+                  ) : current.state === "ignored" ||
+                    current.state === "removed" ? (
                     <button
                       disabled={busy}
                       value="reconsider"
