@@ -112,6 +112,7 @@ test(
     const children = [];
     let socket;
     const errors = [];
+    let navigation="initial"; const requestPaths=new Map(); const networkFailures=[];
     try {
       children.push(
         spawn(process.execPath, ["deploy/server.mjs"], {
@@ -184,6 +185,7 @@ test(
       const pending = new Map();
       const call = (method, params = {}) =>
         new Promise((resolve, reject) => {
+          if(method==="Page.navigate")navigation=new URL(params.url).pathname;
           const id = ++sequence;
           pending.set(id, { resolve, reject });
           socket.send(JSON.stringify({ id, method, params }));
@@ -196,6 +198,9 @@ test(
           if (m.error) p.reject(new Error(m.error.message));
           else p.resolve(m.result);
         }
+        if(m.method==="Network.requestWillBeSent")requestPaths.set(m.params.requestId,new URL(m.params.request.url).pathname);
+        if(m.method==="Network.loadingFailed"){networkFailures.push({path:requestPaths.get(m.params.requestId),type:m.params.type,error:m.params.errorText,canceled:m.params.canceled});if(networkFailures.length>20)networkFailures.shift();}
+        if(m.method==="Runtime.exceptionThrown")console.error("Browser exception after navigation",navigation,JSON.stringify(networkFailures),log.slice(-5000));
         if (m.method === "Runtime.exceptionThrown")
           errors.push(
             m.params.exceptionDetails.exception?.description ||
@@ -248,6 +253,7 @@ test(
           "Object.defineProperty(Crypto.prototype,'randomUUID',{value:undefined,configurable:true})",
       });
       await call("Runtime.enable");
+      await call("Network.enable");
       await call("Emulation.setFocusEmulationEnabled", { enabled: true });
       await call("Page.navigate", { url: origin + "/login" });
       await until("document.readyState===\'complete\'");
