@@ -38,10 +38,10 @@ test('inventory page authenticates, isolates owners and renders desktop/mobile f
   socket=new WebSocket(tab.webSocketDebuggerUrl);await new Promise((r,j)=>{socket.onopen=r;socket.onerror=j;});
   let seq=0;const pending=new Map(),errors=[];const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});
   socket.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);if(m.error)p.reject(new Error(m.error.message));else p.resolve(m.result);}if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);};
-  const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;};
+  const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);return r.result.value;};
   await call('Runtime.enable');await call('Network.enable');await call('Network.setCookie',{name:'sma_center_totp',value:cookie,url:origin,httpOnly:true,sameSite:'Lax'});
   await call('Emulation.setDeviceMetricsOverride',{width:1440,height:960,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:origin+'/inventory'});
-  let rendered=false;for(let i=0;i<150;i++){if(await evaluate("document.body.innerText.includes('对账测试虚拟机') && document.body.innerText.includes('qa-pve')")){rendered=true;break;}await delay(100);}assert(rendered,log+'\n'+JSON.stringify(errors)+'\n'+await evaluate('document.body.innerText'));
+  let rendered=false;for(let i=0;i<150;i++){if(await evaluate("document.body?.innerText.includes('对账测试虚拟机') && document.body?.innerText.includes('qa-pve')")){rendered=true;break;}await delay(100);}assert(rendered,log+'\n'+JSON.stringify(errors)+'\n'+await evaluate('document.body.innerText'));
   assert.equal(await evaluate("document.querySelectorAll('.inventory-table tbody tr').length"),1);assert(!(await evaluate('document.body.innerText')).includes('MUST-NOT-LEAK'));
   const out=process.env.SMA_INVENTORY_SCREENSHOT_DIR||directory;mkdirSync(out,{recursive:true});
   writeFileSync(join(out,'inventory-desktop.png'),Buffer.from((await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'));
@@ -50,7 +50,7 @@ test('inventory page authenticates, isolates owners and renders desktop/mobile f
   writeFileSync(join(out,'inventory-mobile.png'),Buffer.from((await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'));
   await reconcileOwner(db,owner,null);
   await call('Page.reload',{ignoreCache:true});
-  let retained=false;for(let i=0;i<100;i++){if(await evaluate("document.body.innerText.includes('VMID 100') && document.body.innerText.includes('\u5e73\u53f0\u4fe1\u606f\u5f85\u5237\u65b0')")){retained=true;break;}await delay(100);}assert(retained);
+  let retained=false;for(let i=0;i<100;i++){if(await evaluate("document.body?.innerText.includes('VMID 100') && document.body?.innerText.includes('\u5e73\u53f0\u4fe1\u606f\u5f85\u5237\u65b0')")){retained=true;break;}await delay(100);}assert(retained);
   assert(!(await evaluate('document.body.innerText')).includes('\u672a\u7ed1\u5b9a'));
   writeFileSync(join(out,'inventory-platform-unavailable.png'),Buffer.from((await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'));
   assert.deepEqual(errors,[]);

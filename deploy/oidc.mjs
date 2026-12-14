@@ -113,7 +113,7 @@ export class OidcProvider {
     if (url.pathname === '/applications') {
       if (!isGet) return error(405, 'invalid_request');
       if (!session) { redirect('/login'); return true; }
-      redirect('/resources?kind=application'); return true;
+      redirect('/resources?kind=site'); return true;
     }
     if (url.pathname === '/oidc/authorize') {
       if (!isGet) return error(405, 'invalid_request');

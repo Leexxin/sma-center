@@ -213,7 +213,7 @@ test(
           returnByValue: true,
           awaitPromise: true,
         });
-        if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
+        if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception?.description || r.exceptionDetails.text)+" Expression: "+expression);
         return r.result.value;
       };
       const until = async (expression) => {
@@ -274,7 +274,7 @@ test(
       assert.deepEqual(catalog.body.applications, [{ id: "qa-app", name: "QA Business App", url: origin + "/business-login" }]);
       await call("Page.navigate", { url: origin + "/applications" });
       await until("document.readyState===\'complete\'");
-      await until("location.pathname==='/resources' && location.search==='?kind=application' && document.querySelector('.resources-grid')?.textContent.includes('QA Business App')");
+      await until("location.pathname==='/resources' && location.search==='?kind=site' && document.querySelector('.resources-grid')?.textContent.includes('QA Business App')");
       assert.equal(await evaluate("!!document.querySelector('.ws-sidebar a[href=\"/applications\"]')"), false);
       await call("Page.navigate", { url: origin + "/" });
       await until("document.readyState===\'complete\'");
@@ -320,13 +320,12 @@ test(
       await evaluate(
         "[...document.querySelectorAll('button')].find(b=>b.textContent==='添加资源').click()",
       );
-      await until("!!document.querySelector('.ws-config input[type=url]')");
+      await until("!!document.querySelector('.ws-config input')");
       for (const [label, text] of [
         ["名称", "UI Resource"],
-        ["地址", "https://ui.example.invalid"],
       ]) {
         await evaluate(
-          `(()=>{const label=[...document.querySelectorAll('.ws-config label')].find(e=>e.firstChild.textContent.trim()===${JSON.stringify(label)});label.querySelector('input').focus()})()`,
+          `(()=>{const label=[...document.querySelectorAll('.ws-config label')].find(e=>e.textContent.trim().startsWith(${JSON.stringify(label)}));if(!label)throw Error('Missing label: '+JSON.stringify([...document.querySelectorAll('.ws-config label')].map(e=>e.textContent)));label.querySelector('input').focus()})()`,
         );
         await call("Input.insertText", { text });
       }
@@ -491,7 +490,8 @@ test(
       await until("!!document.querySelector('[aria-label=\"编辑 QA IP Server\"]')");
       await evaluate("document.querySelector('[aria-label=\"编辑 QA IP Server\"]').click()");
       await until("!!document.querySelector('.ws-config')");
-      assert.equal(await evaluate("[...document.querySelectorAll('.ws-config input')].find(i=>i.value==='192.0.2.10').type"),"text");
+      assert.equal(ipResource.body.url, "");
+      assert.equal(await evaluate("[...document.querySelectorAll('.ws-config input')].some(i=>i.value==='192.0.2.10')"),false);
       await evaluate("document.querySelector('.ws-config').requestSubmit()");
       await until("!document.querySelector('.ws-config')");
       const databasePassword="isolated-qa-database-password";
@@ -890,7 +890,7 @@ test(
         ["/", "总览"],
         ["/servers/" + resource.body.id, "QA Node"],
         ["/security", "安全设置"],
-        ["/resources?kind=application", "业务应用"],
+        ["/resources?kind=site", "QA Business App"],
         ["/resources", "资源"],
         ["/events", "事件"],
         ["/cards", "卡片管理"],

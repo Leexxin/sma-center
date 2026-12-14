@@ -1,4 +1,8 @@
 "use client";
+import { resourceTags } from "@/lib/resource-presentation";
+import ResourceTags from "./resource-tags";
+import ServerSummary from "./server-summary";
+import type { LiveSnapshot } from "@/lib/sma-metrics";
 import { resourceOpenUrl } from "@/lib/resource-address";
 import SiteIcon from "@/components/console/site-icon";
 import { useEffect, useMemo, useState } from "react";
@@ -13,12 +17,11 @@ import type { ConsoleContext } from "@/lib/console-context";
 import type { Resource } from "@/db/resources";
 import CollectionStatus from "./collection-status";
 import { reportedStatus } from "@/lib/resource-status";
-type Application = { id: string; name: string; url: string };
 type Sample = {
   resourceId: string;
   quality: string;
   timestamp: number;
-  payload?: { errors?: { collector: string; code: string }[] };
+  payload?: LiveSnapshot;
 };
 
 export default function ResourcesPage({
@@ -33,29 +36,11 @@ export default function ResourcesPage({
   const [resources, setResources] = useState(initialResources),
     [kind, setKind] = useState(initialKind),
     [category, setCategory] = useState("all"),
+    [tag, setTag] = useState("all"),
     [query, setQuery] = useState(""),
     [editor, setEditor] = useState<Resource | null | undefined>(undefined),
     [samples, setSamples] = useState<Sample[]>([]),
     [error, setError] = useState("");
-  const [applications, setApplications] = useState<Application[]>([]);
-  const [applicationError, setApplicationError] = useState("");
-  const [ssoEnabled, setSsoEnabled] = useState<boolean | null>(null);
-  useEffect(() => {
-    let active = true;
-    consoleRequest<{ enabled: boolean; applications: typeof applications }>("/api/applications")
-      .then((result) => {
-        if (active) {
-          setApplications(result.applications);
-          setSsoEnabled(result.enabled);
-        }
-      })
-      .catch(() => {
-        if (active) setApplicationError("业务应用暂时无法读取，请刷新重试。");
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
   useEffect(() => {
     let active = true;
     const load = () =>
@@ -86,15 +71,13 @@ export default function ResourcesPage({
   const visible = inKind.filter(
     (r) =>
       (category === "all" || r.category === category) &&
+      (tag === "all" || resourceTags(r, samples.find(s => s.resourceId === r.id)?.payload).includes(tag)) &&
       (!query ||
-        [r.name, r.category, r.description, r.url]
+        [r.name, r.category, r.description, r.kind === "server" ? "" : r.url, ...resourceTags(r, samples.find(s => s.resourceId === r.id)?.payload)]
           .join(" ")
           .toLowerCase()
           .includes(query.toLowerCase())),
   );
-  const visibleApplications = (kind === "all" || kind === "application") && category === "all"
-    ? applications.filter((a) => !query.trim() || `${a.name} ${a.url}`.toLowerCase().includes(query.trim().toLowerCase()))
-    : [];
   return (
     <ConsoleShell
       context={{ ...context, resourceCount: resources.length }}
@@ -104,7 +87,7 @@ export default function ResourcesPage({
       <header className="ui-page-heading">
         <div>
           <h1>资源</h1>
-          <p>{resources.length} 项资源 · {applications.length} 项业务应用</p>
+          <p>{resources.length} 项资源 · 站点统一管理应用入口</p>
         </div>
         <button className="ws-primary" onClick={() => setEditor(null)}>
           添加资源
@@ -114,15 +97,15 @@ export default function ResourcesPage({
         <div className="ui-toolbar">
           <input
             aria-label="搜索资源"
-            placeholder="搜索名称、分类或地址"
+            placeholder="搜索名称、分类或自动标签"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          <select aria-label="自动标签" value={tag} onChange={e=>setTag(e.target.value)}><option value="all">所有标签</option>{[...new Set(resources.flatMap(r=>resourceTags(r,samples.find(s=>s.resourceId===r.id)?.payload)))].sort().map(t=><option key={t} value={t}>{t}</option>)}</select>
         </div>
         <div className="ui-tabs" role="group" aria-label="资源类型">
           {[
             ["all", "全部"],
-            ["application", "业务应用"],
             ...Object.entries(resourceKinds).map(([k, m]) => [k, m.label]),
           ].map(([k, name]) => (
             <button
@@ -135,7 +118,7 @@ export default function ResourcesPage({
             >
               {name}
               <small>
-                {k === "application" ? applications.length : resources.filter((r) => k === "all" || r.kind === k).length + (k === "all" ? applications.length : 0)}
+                {resources.filter((r) => k === "all" || r.kind === k).length}
               </small>
             </button>
           ))}
@@ -158,8 +141,6 @@ export default function ResourcesPage({
           ))}
         </div>
         {error && <p className="ui-warning">{error}</p>}
-        {(kind === "all" || kind === "application") && applicationError && <p className="ui-warning" role="alert">{applicationError}</p>}
-        {kind === "application" && ssoEnabled === false && <p className="ui-muted">尚未启用统一登录，请按 SSO 接入文档配置。</p>}
         <div className="resources-grid">
           {visible.map((r) => {
             const Icon = resourceKinds[r.kind].icon;
@@ -180,7 +161,9 @@ export default function ResourcesPage({
                     </small>
                   </div>
                 </div>
-                <p>{r.description || r.url}</p>
+                <ResourceTags resource={r} snapshot={samples.find(s => s.resourceId === r.id)?.payload} />
+                <p>{r.description || (r.kind === "server" ? "服务器资源" : r.url)}</p>
+                {r.kind === "server" && <ServerSummary snapshot={samples.find(s => s.resourceId === r.id)?.payload} stale={status.label === "上报已过期" || status.label === "上报连接失败"} />}
                 {r.kind === "database" && r.database && <dl className="database-summary"><div><dt>连接</dt><dd>{r.database.host}:{r.database.port}</dd></div><div><dt>用户</dt><dd>{r.database.username || "—"}</dd></div><div><dt>默认库 / DB</dt><dd>{r.database.database || "—"}</dd></div><div><dt>用途</dt><dd>{r.database.purpose || "—"}</dd></div><div><dt>密码</dt><dd>{r.credentialConfigured?"已配置":"未配置"}</dd></div></dl>}
                 {r.kind !== "site" && <CollectionStatus
                   className={`resource-report ${error ? "warning" : status.tone}`}
@@ -206,16 +189,8 @@ export default function ResourcesPage({
               </article>
             );
           })}
-          {visibleApplications.map((a) => (
-            <article key={`application:${a.id}`} className="resource-tile">
-              <div className="card-type-title"><h3>{a.name}</h3></div>
-              <small>业务应用 · 统一登录</small>
-              <p>{a.url}</p>
-              <a href={a.url} rel="noreferrer">打开应用 ↗</a>
-            </article>
-          ))}
         </div>
-        {!visible.length && !visibleApplications.length && <p className="ws-empty">没有匹配的资源</p>}
+        {!visible.length && <p className="ws-empty">没有匹配的资源</p>}
       </section>
       {editor !== undefined && (
         <ResourceEditor

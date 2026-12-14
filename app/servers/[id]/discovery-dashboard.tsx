@@ -133,6 +133,7 @@ export default function DiscoveryDashboard({
   );
 
   const loadOverview = useCallback(async () => {
+    if (server.pushEnabled && !server.credentialConfigured) { setLoading(false); return; }
     setLoading(true);
     setError("");
     try {
@@ -159,7 +160,7 @@ export default function DiscoveryDashboard({
     } finally {
       setLoading(false);
     }
-  }, [base, loadRun]);
+  }, [base, loadRun, server.pushEnabled, server.credentialConfigured]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadOverview(), 0);
@@ -228,13 +229,14 @@ export default function DiscoveryDashboard({
             className={`agent-state ${error ? "offline" : loading ? "connecting" : "online"}`}
           >
             <CircleDot size={14} />
-            {error ? "发现连接异常" : loading ? "正在连接" : "发现接口可用"}
+            {server.pushEnabled && !server.credentialConfigured ? "主动上报" : error ? "发现连接异常" : loading ? "正在连接" : "发现接口可用"}
           </div>
         </header>
-        <details className="ui-panel ui-server-overview">
+        <details open className="ui-panel ui-server-overview">
           <summary>Agent 指标与采集状态</summary>
           <ServerMetrics resourceId={server.id} />
         </details>
+        {server.pushEnabled && !server.credentialConfigured && <p className="ui-panel ui-muted">指标由 Agent 主动推送。远程服务发现需要单独配置采集连接与凭据，不影响下方主机资料与指标。</p>}
         {error && (
           <section className="discovery-error">
             <AlertTriangle />

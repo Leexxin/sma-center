@@ -9,7 +9,7 @@ export default async function Resources({ searchParams }: { searchParams: Promis
   return (
     <ResourcesPage
       key={navigation.kind || "all"}
-      initialKind={navigation.kind === "application" ? "application" : "all"}
+      initialKind={navigation.kind === "application" ? "site" : ["site", "server", "database", "middleware", "tool"].includes(navigation.kind || "") ? navigation.kind! : "all"}
       context={await getConsoleContext()}
       initialResources={await listResources(owner.userId)}
     />

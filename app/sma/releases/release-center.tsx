@@ -1,5 +1,6 @@
 "use client";
 
+import AgentFleet from "@/components/console/agent-fleet";
 import { commonAgentCommands } from "@/lib/agent-common-commands";
 import { useCallback, useEffect, useState } from "react";
 import ConsoleShell from "@/components/console/shell";
@@ -459,6 +460,7 @@ export default function ReleaseCenter({
             {quickPlatform==='windows'&&<p>请在 PowerShell（PS 提示符）执行；若当前为 CMD，先输入 powershell -NoProfile。安装日志保存在临时目录。</p>}
             <div className="agent-quick-grid"><div><h3>最新安装命令</h3>{!!quick?.installation.length&&<><label>系统与架构 <select aria-label="安装包" value={quickIndex} onChange={e=>setQuickIndex(Number(e.target.value))}>{quick.installation.map((g,i)=><option key={g.title} value={i}>{g.title.replace('下载、校验并安装 ','')}</option>)}</select></label><CommandBlock command={quick.installation[quickIndex]?.command || quick.installation[0].command}/></>}</div><div><h3>常用命令</h3>{(quick?.common || commonAgentCommands(quickPlatform)).map(g=><div key={g.title}><small>{g.title}</small><CommandBlock command={g.command}/></div>)}</div></div>
           </section>
+          <AgentFleet />
           {error && (
             <div role="alert" className="release-alert">
               <TriangleAlert />

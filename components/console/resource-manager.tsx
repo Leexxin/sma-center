@@ -242,6 +242,7 @@ export function ResourceEditor({
               <label>
                 类型
                 <select
+                  disabled={!!resource?.managedSource}
                   value={draft.kind}
                   onChange={(e) =>
                     setDraft({ ...draft, kind: e.target.value as ResourceKind, ...(e.target.value === "database" && !draft.database ? {database} : {}) })
@@ -278,14 +279,15 @@ export function ResourceEditor({
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               />
             </label>
-            {draft.kind !== "database" && <label>
-              地址
+            {draft.kind !== "database" && draft.kind !== "server" && <label>
+              地址{resource?.managedSource ? "（由统一登录配置维护）" : ""}
               <input
                 required
-                type={draft.kind === "server" ? "text" : "url"}
+                type="url"
                 value={draft.url}
+                disabled={!!resource?.managedSource}
                 onChange={(e) => setDraft({ ...draft, url: e.target.value, siteIcon: "" })}
-                placeholder={draft.kind === "server" ? "192.168.1.10 或 IPv6 地址" : "https://"}
+                placeholder="https://"
               />
             </label>}
             {draft.kind === "site" && <label>业务图标地址（可选）<input type="url" value={draft.siteIconSource || ""} onChange={e=>setDraft({...draft,siteIconSource:e.target.value,siteIcon:""})} placeholder="业务系统的真实 favicon 地址"/><small>经过 SSO 跳转时使用此地址采集业务图标，不使用登录中心图标。</small></label>}

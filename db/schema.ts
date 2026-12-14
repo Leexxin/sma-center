@@ -209,3 +209,24 @@ export const inventoryAssetBindings = sqliteTable("inventory_asset_bindings", {
   userId: text("user_id").notNull(), resourceId: text("resource_id").notNull().references(() => resources.id, {onDelete:"cascade"}),
   sourceId: text("source_id").notNull(), assetId: text("asset_id").notNull(), bindingBasis: text("binding_basis").notNull(),updatedAt:integer("updated_at").notNull(),
 }, table => [primaryKey({columns:[table.userId,table.resourceId]}),uniqueIndex("idx_inventory_asset_unique").on(table.userId,table.sourceId,table.assetId)]);
+
+export const resourceSources = sqliteTable("resource_sources", {
+  userId: text("user_id").notNull(), sourceKind: text("source_kind").notNull(), sourceId: text("source_id").notNull(),
+  resourceId: text("resource_id").references(() => resources.id, {onDelete:"set null"}),
+  active: integer("active",{mode:"boolean"}).notNull().default(true), hidden: integer("hidden",{mode:"boolean"}).notNull().default(false),
+}, table=>[primaryKey({columns:[table.userId,table.sourceKind,table.sourceId]}),uniqueIndex("idx_resource_source_resource").on(table.resourceId)]);
+export const notificationStates = sqliteTable("notification_states", {
+  userId:text("user_id").notNull(), notificationId:text("notification_id").notNull(), readAt:integer("read_at"), archivedAt:integer("archived_at"), starred:integer("starred",{mode:"boolean"}).notNull().default(false),
+},table=>[primaryKey({columns:[table.userId,table.notificationId]})]);
+export const agentUpdatePackages = sqliteTable("agent_update_packages", {
+  id:text("id").primaryKey(),userId:text("user_id").notNull(),name:text("name").notNull(),version:text("version").notNull(),architecture:text("architecture").notNull(),packageKind:text("package_kind").notNull(),size:integer("size").notNull(),sha256:text("sha256").notNull(),candidate:integer("candidate",{mode:"boolean"}).notNull().default(true),createdAt:integer("created_at").notNull(),
+},table=>[uniqueIndex("idx_update_package_digest").on(table.userId,table.sha256)]);
+export const agentUpdateNodes = sqliteTable("agent_update_nodes", {
+  resourceId:text("resource_id").primaryKey().references(()=>resources.id,{onDelete:"cascade"}),userId:text("user_id").notNull(),reportId:text("report_id").notNull(),workerVersion:text("worker_version").notNull(),installedVersion:text("installed_version").notNull(),architecture:text("architecture").notNull(),packageKind:text("package_kind").notNull(),lastSeen:integer("last_seen").notNull(),
+});
+export const agentUpdateJobs = sqliteTable("agent_update_jobs", {
+  id:text("id").primaryKey(),userId:text("user_id").notNull(),resourceId:text("resource_id").notNull().references(()=>resources.id,{onDelete:"cascade"}),packageId:text("package_id").notNull().references(()=>agentUpdatePackages.id),state:text("state").notNull(),progress:integer("progress").notNull().default(0),manifest:text("manifest").notNull(),signature:text("signature").notNull(),createdAt:integer("created_at").notNull(),updatedAt:integer("updated_at").notNull(),startedAt:integer("started_at"),finishedAt:integer("finished_at"),leaseExpiresAt:integer("lease_expires_at"),failureCode:text("failure_code"),
+},table=>[index("idx_update_jobs_owner").on(table.userId,table.createdAt),uniqueIndex("idx_update_job_active_node").on(table.resourceId).where(sql`${table.state} NOT IN ('succeeded','failed','canceled')`)]);
+export const agentUpdateLogs = sqliteTable("agent_update_logs", {
+  jobId:text("job_id").notNull().references(()=>agentUpdateJobs.id,{onDelete:"cascade"}),sequence:integer("sequence").notNull(),createdAt:integer("created_at").notNull(),line:text("line").notNull(),
+},table=>[primaryKey({columns:[table.jobId,table.sequence]})]);

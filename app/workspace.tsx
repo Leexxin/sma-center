@@ -63,6 +63,9 @@ import {
   type CardDefinition,
 } from "@/lib/card-package";
 import ConsoleSettings from "@/components/console/settings";
+import ResourceTags from "@/components/console/resource-tags";
+import ServerSummary from "@/components/console/server-summary";
+import type { LiveSnapshot } from "@/lib/sma-metrics";
 import ServerMetrics from "@/components/console/server-metrics";
 import { toast } from "sonner";
 import {
@@ -81,7 +84,7 @@ type Sample = {
   resourceId: string;
   timestamp: number;
   quality: "valid" | "partial" | "stale" | "error";
-  payload: Partial<Record<MetricKey, number | null>> & {
+  payload: Partial<LiveSnapshot> & Partial<Record<MetricKey, number | null>> & {
     sourceTimestamp?: string;
     agentVersion?: string;
     errors?: { collector: string; code: string }[];
@@ -705,17 +708,8 @@ export default function Workspace({
           />}
           {r.kind === "server" ? (
             <>
-              <div className="ws-metrics">
-                {(Object.keys(metricLabels) as MetricKey[]).map((key) => (
-                  <div key={key}>
-                    <small>{metricLabels[key]}</small>
-                    <strong>{metricValue(value(r, key))}</strong>
-                    <div className="ws-meter">
-                      <span style={{ width: `${value(r, key) ?? 0}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <ResourceTags resource={r} snapshot={sample?.payload} />
+              <ServerSummary snapshot={sample?.payload} stale={!sample || sample.quality === "stale" || sample.quality === "error"} />
               <div className="ws-cardfoot">
                 <span>{sample?.payload.agentVersion || "版本未知"}</span>
                 <span>{sample ? `采样 ${time(sample.timestamp)}` : "—"}</span>

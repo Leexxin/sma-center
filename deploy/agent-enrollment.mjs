@@ -139,7 +139,7 @@ export class AgentEnrollment {
     const widget = { version: 1, id: randomUUID(), type: 'resource', title: row.name, size: 'medium', resourceId: id, metric: 'cpuPercent', text: '', threshold: 90, icon: 'server' };
     const ops = [];
     if (!existing) ops.push(db.prepare(`INSERT INTO resources (id,user_id,kind,name,url,description,category,status,note,pinned,cpu_usage,temperature,memory_usage,disk_usage,agent_url,created_at,updated_at)
-      VALUES (?,?,'server',?,?,'SMA 主动上报','服务器','unknown','',0,0,0,0,0,'',?,?)`).bind(id, owner, row.name, row.agent_url, now, now));
+      VALUES (?,?,'server',?,?,'SMA 主动上报','服务器','unknown','',0,0,0,0,0,'',?,?)`).bind(id, owner, row.name, '', now, now));
     if (!boards.some(b => JSON.parse(b.widgets).some(w => w.resourceId === id))) {
       if (board) ops.push(db.prepare(`UPDATE dashboards SET widgets=CASE WHEN json_array_length(widgets)<60 THEN json_insert(widgets,'$[#]',json(?)) ELSE json('BOARD_FULL') END,revision=revision+1,updated_at=? WHERE id=? AND user_id=?`).bind(JSON.stringify(widget), now, board.id, owner));
       else ops.push(db.prepare("INSERT INTO dashboards (id,user_id,name,revision,widgets,created_at,updated_at) VALUES (?,?,'总览',0,?,?,?)").bind(`default:${owner}`, owner, JSON.stringify([widget]), now, now));

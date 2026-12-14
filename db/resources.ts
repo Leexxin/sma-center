@@ -1,3 +1,5 @@
+import { resourceTags } from "../lib/resource-presentation";
+import type { LiveSnapshot } from "../lib/sma-metrics";
 import { parseDatabaseConnection, type DatabaseConnection } from "../lib/database-connection";
 import { getRawDb } from "./index";
 import type { Owner } from "@/app/auth";
@@ -29,6 +31,8 @@ export type Resource = {
   agentUrl: string;
   credentialConfigured: boolean;
   pushEnabled?: boolean;
+  managedSource?: string;
+  autoTags?: string[];
   createdAt: number;
   updatedAt: number;
 };
@@ -43,10 +47,11 @@ export type Preferences = {
   navOrder: ResourceKind[];
 };
 
-export type ResourceWrite = Omit<Resource, "id" | "credentialConfigured" | "createdAt" | "updatedAt" | "pushEnabled">;
+export type ResourceWrite = Omit<Resource, "id" | "credentialConfigured" | "createdAt" | "updatedAt" | "pushEnabled" | "managedSource" | "autoTags">;
 export type CredentialWrite = { token?: string; clear?: boolean; databasePassword?: string; clearDatabasePassword?: boolean };
 
 type ResourceRow = Omit<Resource, "pinned" | "credentialConfigured" | "createdAt" | "updatedAt"> & {
+  observedFacts?: string;
   pinned: number;
   credential_configured: number;
   databaseConfig?: string;
@@ -66,22 +71,22 @@ export async function recordUser(user: Owner) {
 }
 
 function mapRow(row: ResourceRow): Resource {
-  const { created_at, updated_at, cpu_usage, memory_usage, disk_usage, credential_configured, databaseConfig, ...resource } = row;
-  return { ...resource, pushEnabled: Boolean(resource.pushEnabled), database: databaseConfig && databaseConfig !== "{}" ? parseDatabaseConnection(JSON.parse(databaseConfig)) : undefined, pinned: Boolean(row.pinned), credentialConfigured: Boolean(credential_configured), cpuUsage: cpu_usage, memoryUsage: memory_usage, diskUsage: disk_usage, createdAt: created_at, updatedAt: updated_at };
+  const { created_at, updated_at, cpu_usage, memory_usage, disk_usage, credential_configured, databaseConfig, observedFacts, ...resource } = row;
+  return { ...resource, autoTags: resourceTags(resource, observedFacts ? {host: JSON.parse(observedFacts) as LiveSnapshot["host"]} : null), pushEnabled: Boolean(resource.pushEnabled), database: databaseConfig && databaseConfig !== "{}" ? parseDatabaseConnection(JSON.parse(databaseConfig)) : undefined, pinned: Boolean(row.pinned), credentialConfigured: Boolean(credential_configured), cpuUsage: cpu_usage, memoryUsage: memory_usage, diskUsage: disk_usage, createdAt: created_at, updatedAt: updated_at };
 }
 
 export async function listResources(userId: string): Promise<Resource[]> {
   const db = getRawDb();
   const result = await db.prepare(`SELECT r.id, r.kind, r.name, r.url, r.site_icon AS siteIcon, r.site_icon_source AS siteIconSource, r.database_config AS databaseConfig, r.description, r.category, r.status, r.note, r.pinned,
-    r.cpu_usage, r.temperature, r.memory_usage, r.disk_usage, r.agent_url AS agentUrl, (r.kind='server' AND EXISTS(SELECT 1 FROM agent_reports a WHERE a.resource_id=r.id AND a.user_id=r.user_id AND a.state='accepted')) AS pushEnabled, r.created_at, r.updated_at,
+    r.cpu_usage, r.temperature, r.memory_usage, r.disk_usage, r.agent_url AS agentUrl, (r.kind='server' AND EXISTS(SELECT 1 FROM agent_reports a WHERE a.resource_id=r.id AND a.user_id=r.user_id AND a.state='accepted')) AS pushEnabled, r.created_at, r.updated_at, (SELECT source_kind FROM resource_sources s WHERE s.user_id=r.user_id AND s.resource_id=r.id) AS managedSource, (SELECT facts FROM server_observations o WHERE o.resource_id=r.id AND o.user_id=r.user_id) AS observedFacts,
     (EXISTS(SELECT 1 FROM agent_credentials c WHERE c.resource_id = r.id AND c.user_id = r.user_id) OR EXISTS(SELECT 1 FROM database_credentials c WHERE c.resource_id = r.id AND c.user_id = r.user_id)) AS credential_configured
-    FROM resources r WHERE r.user_id = ? ORDER BY r.pinned DESC, r.updated_at DESC`).bind(userId).all<ResourceRow>();
+    FROM resources r WHERE r.user_id = ? AND NOT EXISTS(SELECT 1 FROM resource_sources s WHERE s.user_id=r.user_id AND s.resource_id=r.id AND (s.active=0 OR s.hidden=1)) ORDER BY r.pinned DESC, r.updated_at DESC`).bind(userId).all<ResourceRow>();
   return result.results.map(mapRow);
 }
 
 export async function getResource(userId: string, id: string): Promise<Resource | null> {
   const row = await getRawDb().prepare(`SELECT r.id, r.kind, r.name, r.url, r.site_icon AS siteIcon, r.site_icon_source AS siteIconSource, r.database_config AS databaseConfig, r.description, r.category, r.status, r.note, r.pinned,
-    r.cpu_usage, r.temperature, r.memory_usage, r.disk_usage, r.agent_url AS agentUrl, (r.kind='server' AND EXISTS(SELECT 1 FROM agent_reports a WHERE a.resource_id=r.id AND a.user_id=r.user_id AND a.state='accepted')) AS pushEnabled, r.created_at, r.updated_at,
+    r.cpu_usage, r.temperature, r.memory_usage, r.disk_usage, r.agent_url AS agentUrl, (r.kind='server' AND EXISTS(SELECT 1 FROM agent_reports a WHERE a.resource_id=r.id AND a.user_id=r.user_id AND a.state='accepted')) AS pushEnabled, r.created_at, r.updated_at, (SELECT source_kind FROM resource_sources s WHERE s.user_id=r.user_id AND s.resource_id=r.id) AS managedSource, (SELECT facts FROM server_observations o WHERE o.resource_id=r.id AND o.user_id=r.user_id) AS observedFacts,
     (EXISTS(SELECT 1 FROM agent_credentials c WHERE c.resource_id = r.id AND c.user_id = r.user_id) OR EXISTS(SELECT 1 FROM database_credentials c WHERE c.resource_id = r.id AND c.user_id = r.user_id)) AS credential_configured
     FROM resources r WHERE r.id = ? AND r.user_id = ?`).bind(id, userId).first<ResourceRow>();
   return row ? mapRow(row) : null;
@@ -107,6 +112,7 @@ export async function updateResource(userId: string, id: string, input: Resource
   const db = getRawDb();
   const existing = await getResource(userId, id);
   if (!existing) return null;
+  if (existing.managedSource) input = {...input, kind: existing.kind, url: existing.url};
   const now = Date.now();
   const mutation = await prepareCredentialMutation(userId, id, input.kind === "server" ? credential : { clear: true });
   const databaseMutation = await prepareCredentialMutation(userId, `database:${id}`, input.kind === "database" ? {token:credential.databasePassword,clear:credential.clearDatabasePassword} : {clear:true});
@@ -124,6 +130,7 @@ export async function deleteResource(userId: string, id: string) {
   const existing = await db.prepare("SELECT id FROM resources WHERE id = ? AND user_id = ?").bind(id, userId).first<{ id: string }>();
   if (!existing) return false;
   await db.batch([
+    db.prepare("UPDATE resource_sources SET hidden=1 WHERE user_id=? AND resource_id=?").bind(userId,id),
     db.prepare("DELETE FROM agent_credentials WHERE resource_id = ? AND user_id = ?").bind(id, userId),
     db.prepare("DELETE FROM database_credentials WHERE resource_id = ? AND user_id = ?").bind(id, userId),
     db.prepare("DELETE FROM resources WHERE id = ? AND user_id = ?").bind(id, userId),

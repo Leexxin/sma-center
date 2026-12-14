@@ -18,16 +18,16 @@ export function parseResourceInput(value: unknown): ParsedResourceInput {
   const status = "unknown" as const;
   const name = String(body?.name ?? "").trim();
   const database = kind === "database" ? parseDatabaseConnection(body?.database) : undefined;
-  const url = database ? databaseAddress(database) : String(body?.url ?? "").trim();
+  const url = database ? databaseAddress(database) : kind === "server" ? "" : String(body?.url ?? "").trim();
   if (
     !name ||
-    !url ||
+    (!url && kind !== "server") ||
     !["tool", "site", "server", "database", "middleware"].includes(kind) ||
     !["online", "warning", "offline", "unknown"].includes(status)
   ) {
     throw new Error("INVALID_INPUT");
   }
-  if (!validResourceAddress(url, kind)) throw new Error("INVALID_URL");
+  if (url && !validResourceAddress(url, kind)) throw new Error("INVALID_URL");
   const agentUrl = String(body.agentUrl ?? "")
     .trim()
     .replace(/\/$/, "")

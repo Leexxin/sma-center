@@ -2,6 +2,8 @@
 
 适用范围：单用户 TOTP 自托管实现；2026-11-04 已部署可选 HTTP IP SSO，实际验收范围见部署记录。变更时按[维护约定](maintenance.md)同步更新；当前部署快照见[部署核对记录](deployment-status.md)。
 
+资源统一、通知管理和 Linux 节点签名更新的协议、初始化、备份边界与验收见[本轮说明](resource-unification-linux-updates.md)。更新签名私钥、安装包和任务历史位于原数据卷；JSON 配置导出不能代替整个卷及一致性数据库备份。迁移 `0014_resource_fleet.sql` 不清空旧资源、面板、凭据或 PVE 绑定。
+
 ## 1. 项目是什么
 
 sma-center 是个人工具、站点与服务器导航工作台，以总览为核心，支持自定义卡片、资源分类与收藏、全站明暗主题，以及 SMA 服务器指标和服务自动发现。它不是纯前端：浏览器界面由 Next.js/React 提供，Node.js 网关负责认证，服务端使用 SQLite 保存资源和设置，并代理 SMA 请求。

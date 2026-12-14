@@ -18,3 +18,5 @@
 - [Agent 主动上报与通知确认](agent-push.md)：逐机安装配置、确认接入、忽略、推送指标及备份边界。
 
 - [SSO 会话续期修复](sso-session-renewal.md)：短访问令牌、受原登录期限约束的轮换刷新与重启/并发/撤销验证。
+
+- [资源统一与 Linux 节点更新](resource-unification-linux-updates.md)：本轮资源模型、自动标签、通知管理、界面和逐节点更新的实现与验收边界。

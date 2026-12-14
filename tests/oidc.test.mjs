@@ -126,7 +126,7 @@ test('LAN HTTP IP issuer and callbacks support the complete flow and exact URL c
   const f = fixture(t, { issuer: center, callback: app + '/auth/callback' });
   const metadata = (await f.call('/.well-known/openid-configuration')).json;
   assert.equal(metadata.issuer, center); assert.equal(metadata.token_endpoint, center + '/oidc/token');
-  assert.equal((await f.call('/applications')).location, '/resources?kind=application');
+  assert.equal((await f.call('/applications')).location, '/resources?kind=site');
   assert.equal((await f.call('/api/applications')).json.applications[0].url, app + '/login');
   const code = await f.code(), token = await f.exchange(code); assert.equal(token.status, 200);
   const claims = JSON.parse(Buffer.from(token.json.id_token.split('.')[1], 'base64url')); assert.equal(claims.iss, center);

@@ -5,6 +5,7 @@ export function isIp(value: string) {
   try { return new URL(`http://[${value}]`).hostname.startsWith("["); } catch { return false; }
 }
 export function validResourceAddress(value: string, kind: string) {
+  if (kind === "server" && value === "") return true;
   if (kind === "server" && isIp(value)) return true;
   if (kind === "server") {
     const match = value.startsWith("[") ? value.match(/^\[([^\]]+)\](?::(\d+))?$/) : value.match(/^([^:]+)(?::(\d+))?$/);
@@ -16,8 +17,7 @@ export function validResourceAddress(value: string, kind: string) {
   } catch { return false; }
 }
 export function resourceOpenUrl(resource: {kind: string; url: string}) {
+  if (resource.kind === "server") return undefined;
   try { const url = new URL(resource.url); return ["http:","https:"].includes(url.protocol) && !url.username && !url.password ? url.href : undefined; } catch {}
-  if (resource.kind === "server" && validResourceAddress(resource.url,"server"))
-    return `http://${isIp(resource.url) && resource.url.includes(":") ? `[${resource.url}]` : resource.url}`;
   return undefined;
 }

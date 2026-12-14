@@ -1,17 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { LiveSnapshot } from "@/lib/sma-metrics";
+import { formatBytes, formatUptime } from "@/lib/resource-presentation";
+import ResourceTags from "./resource-tags";
+import ServerSummary from "./server-summary";
 import { consoleRequest } from "./resource-manager";
-const bytes = (n: number | undefined | null) =>
-  n == null
-    ? "—"
-    : n < 1024
-      ? `${n} B`
-      : n < 1024 ** 2
-        ? `${(n / 1024).toFixed(1)} KiB`
-        : n < 1024 ** 3
-          ? `${(n / 1024 ** 2).toFixed(1)} MiB`
-          : `${(n / 1024 ** 3).toFixed(1)} GiB`;
 export default function ServerMetrics({ resourceId }: { resourceId: string }) {
   const [snapshot, setSnapshot] = useState<LiveSnapshot | null>(null),
     [error, setError] = useState("");
@@ -35,32 +28,52 @@ export default function ServerMetrics({ resourceId }: { resourceId: string }) {
       clearInterval(timer);
     };
   }, [resourceId]);
-  if (error)
+  if (!snapshot)
     return (
-      <p className="ui-warning" role="alert">
-        {error}
+      <p
+        className={error ? "ui-warning" : "ws-empty"}
+        role={error ? "alert" : "status"}
+      >
+        {error || "正在读取 Agent…"}
       </p>
     );
-  if (!snapshot) return <p className="ws-empty">正在读取 Agent…</p>;
+  const facts = [
+    ["主机名", snapshot.hostname],
+    ["操作系统", snapshot.host.osName || snapshot.host.os],
+    ["系统版本", snapshot.host.osVersion || "未上报"],
+    ["架构", snapshot.host.architecture],
+    [
+      "Agent / 协议",
+      `${snapshot.agentVersion || "未知"} / ${snapshot.schemaVersion}`,
+    ],
+    ["运行时间", formatUptime(snapshot.uptimeSeconds)],
+    ["逻辑 CPU", snapshot.cpu?.logicalCount ?? "未上报"],
+    ["物理内存", formatBytes(snapshot.memory?.totalBytes)],
+    ["可用内存", formatBytes(snapshot.memory?.availableBytes)],
+    ["交换空间", formatBytes(snapshot.memory?.swapTotalBytes)],
+    ["文件系统", snapshot.filesystems.length],
+    ["采样时间", new Date(snapshot.timestamp).toLocaleString("zh-CN")],
+  ];
   return (
     <section className="ui-server-metrics">
-      <dl className="ws-detail-list">
-        <div>
-          <dt>Agent / 协议</dt>
-          <dd>
-            {snapshot.agentVersion || "未知"} / {snapshot.schemaVersion}
-          </dd>
-        </div>
-        <div>
-          <dt>平台</dt>
-          <dd>
-            {snapshot.host.os} · {snapshot.host.architecture}
-          </dd>
-        </div>
+      {error && (
+        <p className="ui-warning" role="alert">
+          {error} · 下方保留上次采样，当前指标已标记不可用。
+        </p>
+      )}
+      <ResourceTags resource={{ kind: "server" }} snapshot={snapshot} />
+      <ServerSummary snapshot={snapshot} stale={!!error} />
+      <dl className="server-facts">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
       </dl>
       {snapshot.errors.length > 0 && (
         <div className="ui-warning">
-          <strong>采集异常</strong>
+          <strong>部分采集异常</strong>
           {snapshot.errors.map((e, i) => (
             <p key={i}>
               {e.collector} · {e.code}
@@ -70,34 +83,104 @@ export default function ServerMetrics({ resourceId }: { resourceId: string }) {
       )}
       {snapshot.host.unsupportedMetrics.length > 0 && (
         <p className="ui-muted">
-          不支持：{snapshot.host.unsupportedMetrics.join("、")}
+          平台不支持：{snapshot.host.unsupportedMetrics.join("、")}
         </p>
       )}
-      <details>
+      <details open>
         <summary>文件系统</summary>
-        {snapshot.filesystems.map((f, i) => (
-          <div className="ui-detail-row" key={i}>
-            <span>{f.mountpoint}</span>
-            <span>
-              {bytes(f.availableBytes)} / {bytes(f.sizeBytes)} 可用
-            </span>
-          </div>
-        ))}
-        {!snapshot.filesystems.length && <p>无数据</p>}
+        <div className="server-data-table">
+          <table>
+            <thead>
+              <tr>
+                <th>挂载点</th>
+                <th>设备</th>
+                <th>类型</th>
+                <th>可用 / 总量</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snapshot.filesystems.map((f, i) => (
+                <tr key={i}>
+                  <td>{f.mountpoint}</td>
+                  <td>{f.device || "—"}</td>
+                  <td>{f.filesystemType || "—"}</td>
+                  <td>
+                    {formatBytes(f.availableBytes)} / {formatBytes(f.sizeBytes)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!snapshot.filesystems.length && (
+          <p className="ui-muted">未上报文件系统</p>
+        )}
+      </details>
+      <details open>
+        <summary>磁盘 I/O</summary>
+        <div className="server-data-table">
+          <table>
+            <thead>
+              <tr>
+                <th>设备</th>
+                <th>读吞吐</th>
+                <th>写吞吐</th>
+                <th>读 IOPS</th>
+                <th>写 IOPS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snapshot.metrics.diskRates.map((d) => (
+                <tr key={d.device}>
+                  <td>{d.device}</td>
+                  <td>
+                    {d.readBytesPerS == null
+                      ? "—"
+                      : `${formatBytes(d.readBytesPerS)}/s`}
+                  </td>
+                  <td>
+                    {d.writeBytesPerS == null
+                      ? "—"
+                      : `${formatBytes(d.writeBytesPerS)}/s`}
+                  </td>
+                  <td>{d.readIOPS?.toFixed(1) ?? "—"}</td>
+                  <td>{d.writeIOPS?.toFixed(1) ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!snapshot.metrics.diskRates.length && (
+          <p className="ui-muted">等待连续采样以计算速率</p>
+        )}
       </details>
       <details>
-        <summary>磁盘 I/O</summary>
-        {snapshot.metrics.diskRates.map((d) => (
-          <div className="ui-detail-row" key={d.device}>
-            <span>{d.device}</span>
-            <span>
-              读 {bytes(d.readBytesPerS)}/s · 写 {bytes(d.writeBytesPerS)}/s
-              <br />
-              {d.readIOPS?.toFixed(1) ?? "—"} / {d.writeIOPS?.toFixed(1) ?? "—"}{" "}
-              IOPS
-            </span>
-          </div>
-        ))}
+        <summary>网络接口</summary>
+        <div className="server-data-table">
+          <table>
+            <thead>
+              <tr>
+                <th>接口</th>
+                <th>链路</th>
+                <th>MAC</th>
+                <th>IP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snapshot.host.interfaces?.map((n) => (
+                <tr key={n.name}>
+                  <td>{n.name}</td>
+                  <td>{n.up ? "已启用" : "已停用"}</td>
+                  <td>{n.mac || "未上报"}</td>
+                  <td>{n.addresses.join("、") || "未上报"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!snapshot.host.interfaces?.length && (
+          <p className="ui-muted">当前 Agent 未上报网卡资料</p>
+        )}
       </details>
     </section>
   );

@@ -407,7 +407,7 @@ function parsePreference(value: unknown): BackupPreference {
 
 function parseResource(value: unknown): BackupResource {
   const item = value as Record<string, unknown>;
-  const url = requiredString(item.url, 2048);
+  const url = item.kind === "server" && item.url === "" ? "" : requiredString(item.url, 2048);
   try {
     if (!validResourceAddress(url,String(item.kind))) throw new Error();
   } catch {

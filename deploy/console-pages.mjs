@@ -9,7 +9,8 @@ export const escapeHtml = (value) =>
 const paths = {
   grid: "M2 2h5v5H2zm9 0h5v5h-5zM2 11h5v5H2zm9 0h5v5h-5z",
   resources: "M2 4l7-3 7 3-7 3zm0 5l7 3 7-3M2 14l7 3 7-3",
-  events: "M5 12V7a4 4 0 018 0v5l2 2H3l2-2zm2 4h4",
+  bell: "M5 12V7a4 4 0 018 0v5l2 2H3l2-2zm2 4h4",
+  events: "M1 9h4l2-6 4 12 2-6h4",
   signal: "M1 9h4l2-6 4 12 2-6h4",
   download: "M9 1v10m-4-4l4 4 4-4M2 12v5h14v-5",
   link: "M7 5l2-2a4 4 0 016 6l-2 2M11 13l-2 2a4 4 0 01-6-6l2-2m1 3l6-6",
@@ -36,7 +37,7 @@ export function nativePage(title, subtitle, content, options = {}) {
     .join("");
   const management = [
     ["resources", "资源", "resources"],
-    ["notifications", "通知", "events"],
+    ["notifications", "通知", "bell"],
     ["events", "事件", "events"],
     ["sources", "数据连接", "signal"],
     ["inventory", "服务器同步", "shield"],

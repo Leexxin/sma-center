@@ -81,6 +81,8 @@ export async function collectSamples() {
               cpuPercent: snapshot.metrics.cpuPercent,
               memoryPercent: snapshot.metrics.memoryPercent,
               systemDiskPercent: snapshot.metrics.systemDiskPercent,
+              host: snapshot.host,
+              metrics: snapshot.metrics,
               sourceTimestamp: snapshot.timestamp,
               agentVersion: snapshot.agentVersion,
               errors: snapshot.errors,
