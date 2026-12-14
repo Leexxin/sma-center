@@ -1,6 +1,6 @@
 # 部署核对记录
 
-最近核对日期：2026-12-13（北京时间）。当前部署与 PVE 持续同步结果见文末；下方早期条目为历史快照。
+最近核对日期：2026-12-14（北京时间）。当前部署与 PVE 持续同步结果见文末；下方早期条目为历史快照。
 
 ## 2026-11-07 数据库资源与独立事件页上线（历史部署）
 
@@ -266,3 +266,19 @@ PVE 来宾代理配置虽启用，106/110/111/302 实测均未响应，仍不能
 切换前完整备份 /root/sma-consistency-backup/center-ea33617/{source.tar.gz,data.tar.gz}，回退镜像 sma-center:before-consistency-ea33617。接通后另存本机 0700 目录 /root/sma-consistency-backup/pve-connected-20261213，包含 SQLite backup() 一致快照及认证/Token/来源文件，文件均 0600。全部原业务配置、Agent/数据库凭据、面板、TOTP 绑定/代际、SSO 签名及客户端、登记密钥再次比对保留。未演练数据恢复。
 
 当前源完整回归 126 通过、6 个浏览器默认跳过；类型检查、lint、构建及另行隔离桌面/手机/清单中断浏览器验收通过。没有生产 VM 停机/迁移故障注入。两台 Windows 与软路由仍用原 SMA，新可选身份字段尚未升级，原指标和九台映射正常；来宾代理未响应，不能写成已完成全九台 Agent 升级。代码仍在独立草稿 PR，未合并 main 或发布正式版。
+
+## 2026-12-14 受管理安装与设备发现原位更新（当前部署）
+
+唯一中心仍为 192.168.33.124:8080。原容器 sma-center 已原位替换为业务提交 740719d48a3cae4f6e633ac610228a79a86a2cfe，镜像 sha256:e62b86cd140cd334179a7e29ba14dc7288f398eefab06ba2a265442d87cde4f3，healthy；继续使用原外部卷 sma-center-data、原端口和 compose.override.yaml。未在 .82、.195 或其他地址部署中心。
+
+切换前在原主机保存一致整卷与源码备份 /root/sma-center-backups/before-managed-20261214T012027Z，归档可读；旧镜像保留为 sma-center:before-managed-20261214T012027Z。新迁移已先在私有 SQLite 副本离线验证，再由原服务启动应用 0013_agent_auto_registration.sql；既有 0012_server_consistency.sql 保留。未恢复或覆盖生产数据卷。
+
+切换前后的 18 条资源、用户与设置、8 条 Agent 凭据、6 条数据库凭据、面板/卡片及 9 条 PVE 关联的业务字段摘要一致；PVE 关联更新时间属于正常同步字段，比较时单独排除。TOTP、主密钥、SSO 客户端及签名私钥、登记密钥、PVE 来源注册、只读 Token 和 CA 文件字节摘要一致。原 server-inventory-refresh.timer/service 及 compose.override.yaml 字节摘要一致，定时器仍 enabled/active。后续检查九台 Agent 样本均新鲜，PVE 权威清单持续刷新。
+
+在原 .env 中显式启用 SMA_CENTER_AGENT_AUTO_ENROLLMENT=true。未知设备的有效快照只进入待确认通知，不创建资源或卡片。仅在 .82 启动临时 SMA 进程，并在独立 UTS 名称空间内使用 SMA-TEST-NOT-ADD-82 作为醒目标识；实际自动上报进入 pending，重启后复用同一身份/通知，业务资源始终 18 条。测试进程已停止、临时身份已删除，只清理本次尚未接入的精确测试通知，未替所有者确认。
+
+设备鉴权 Windows 更新清单及下载代理已在原中心实测：读取已发布 windows-v0.3.1-rc.1，附件 5812224 字节、SHA-256 15f08cf92e1b222a310f2ae680955f6148043fcd23ea96813214235efce3e54d。设备只获得同中心鉴权下载路径；下载长度、摘要及 MSI 文件头验证成功，不下发文件分享写入口。0.3.3-rc.1 仍为开发候选，未发布正式标签，未冒充中心最新已发布版本。
+
+.82 只升级 SMA 至 v0.2.10，原 Token 和上报身份保持，中心新样本已显示该版本。现场 sma-zabbix.socket 将 .82:9108 限定给 .81，并转发至本机 SMA；尝试通配监听时端口冲突，工具自动恢复原监听。保留该既有转发及来源限制：本机快照无 Token 401、有 Token 200，从 .81 到转发入口的无 Token 请求 401。没有停用或扩大该转发，不把它描述为全局 LAN 直连已启用。原 Guacamole 保留。
+
+验证：本地构建、ESLint、开启工作区与库存浏览器后的完整回归 136/136 通过、零跳过；Windows Server 2022 原生 CI 49187033459（88fe46b）及 Linux CI 49187033593 通过，Windows 实际 MSI 在线升级、图标/托盘、同进程恢复、身份保持均覆盖。.195 已由用户提供为 Windows 实机，ComputerNode-Lixin 连接截图已确认；本会话工具尚未获得该节点执行入口，尚未在 .195 安装或验收。现有 SSO 授权数据保持，但本轮未重新执行真实超五分钟登录续期验收。代码仍在草稿 PR，未合并 main 或发布正式版。
