@@ -135,3 +135,7 @@ GitHub `Leexxin/server-monitor-agent` 的已发布 Release 是权威源，SFTPGo
 ## SMA Agent 快捷命令
 
 侧栏与页标题改为 SMA Agent，原 `/sma/releases` 地址保留。顶部固定显示最新已发布版本的原生安装命令及状态、诊断、重启、查看 Token 等常用命令，独立于下方所选历史版本和文件/文档标签。Linux 与 Windows 分别选择最新发布标签；未发布候选不会冒充正式 Release。安装包按系统/架构选择，保留 SHA-256 校验。镜像或 GitHub 不可用时明确提示，常用命令仍可查看，不自动执行命令。手机顶部区正常流布局，避免遮住整屏。
+
+Windows 安装命令用于 PowerShell，CMD 先执行 `powershell -NoProfile`。使用 `-UseBasicParsing`、下载超时、临时目录、SHA-256 校验和独立 MSI 日志，安装采用被动界面且不自动重启。页面复制原始代码，不使用 Markdown 行尾反斜杠作为 PowerShell 续行。
+
+受管理 Windows 安装命令显式传入 `SMA_ENABLE_REMOTE=1`，新 MSI 在服务启动后开启鉴权远程访问；在线升级不传该开关并保留策略。Linux v0.2.10 起安装命令在包安装后运行 `sma-ctl remote enable`，旧版命令不调用其尚不支持的入口。

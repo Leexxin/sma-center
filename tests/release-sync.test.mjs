@@ -214,7 +214,7 @@ test('Windows version downloads terminate on errors and verify the exact publish
   const result = await service.commands('v1.0.0', 'windows');
   const command = result.documents[0].groups[0].command;
   assert.match(command, /\$ErrorActionPreference = 'Stop'/); assert.match(command, /%2Fv1\.0\.0%2Fsma_windows\.msi/);
-  assert.match(command, /Get-FileHash/); assert.match(command, /ExitCode -notin @\(0, 3010\)/);
+  assert.match(command, /Invoke-WebRequest -UseBasicParsing -TimeoutSec 120/); assert.match(command, /Join-Path \$env:TEMP/); assert.match(command, /\/norestart/); assert.match(command, /SMA_ENABLE_REMOTE=1/); assert.match(command, /\/L\*v/); assert(!command.includes("http\\://")); assert(!command.split("\n").some(line=>line.endsWith("\\"))); assert.match(command, /Get-FileHash/); assert.match(command, /ExitCode -notin @\(0, 3010\)/);
 });
 test('an interrupted partial upload becomes a conflict and is only repaired with explicit consent', async t => {
   const options = { partialUpload: true };
@@ -353,4 +353,26 @@ test('quick commands use latest published platform release independently of sele
  const linux=await service.quickCommands('linux');assert.equal(linux.tag,'v2.0.0');assert.equal(linux.installation[0].command,'verified install');assert(linux.common.some(g=>g.command.includes('sma-ctl doctor')));
  const windows=await service.quickCommands('windows');assert.equal(windows.tag,'windows-v2.0.0-rc.1');assert(windows.common.some(g=>g.command.includes('ProgramFiles')));
  assert.deepEqual(selected,[['v2.0.0','linux'],['windows-v2.0.0-rc.1','windows']]);
+});
+
+test('device update feed uses only published Windows MSI metadata and coalesces refreshes',async t=>{
+ const {service,release,source,mirror}=fixture(t);
+ release.tag_name='windows-v0.3.3-rc.1';release.prerelease=true;
+ release.assets[0].name='sma_0.3.3-rc.1_windows_amd64.msi';for(const a of release.assets)a.browser_download_url=`https://github.com/${REPOSITORY}/releases/download/${release.tag_name}/${a.name}`;
+ let refreshes=0;const refresh=service.releases.bind(service);service.releases=async()=>{refreshes++;return refresh();};
+ const results=await Promise.all([service.windowsUpdateManifest(),service.windowsUpdateManifest()]);
+ assert.equal(refreshes,1);assert.equal(results[0].version,'0.3.3-rc.1');assert.equal(results[0].sha256,release.assets[0].digest.slice(7));assert.match(results[0].downloadPath,/^\/api\/agent-updates\/windows\/package\?sha256=/);assert.equal(results[0].url,undefined);assert(!JSON.stringify(results[0]).includes('pubshares'));
+ mirror.set(`${release.tag_name}/${release.assets[0].name}`,source.get('sma.deb'));
+ const packages=await Promise.all([service.windowsUpdatePackage(results[0].sha256),service.windowsUpdatePackage(results[0].sha256)]);assert.deepEqual(packages[0].body,source.get('sma.deb'));assert.equal(service.state.job,null);
+ mirror.set(`${release.tag_name}/${release.assets[0].name}`,Buffer.from('corrupt'));await assert.rejects(service.windowsUpdatePackage(results[0].sha256),/UPDATE_DIGEST_MISMATCH/);
+ await service.windowsUpdateManifest();assert.equal(refreshes,1);
+ service.state.releases[0].assets[0].digest=null;assert.equal(await service.windowsUpdateManifest(),null);
+});
+
+test('managed remote command is appended only for Linux versions that implement it',async t=>{
+ const {service,release}=fixture(t);release.assets[0].name='sma_linux_amd64.deb';
+ for(const [tag,expected]of [['v0.2.9',false],['v0.2.10',true],['v1.0.0',true]]){
+  release.tag_name=tag;for(const a of release.assets)a.browser_download_url=`https://github.com/${REPOSITORY}/releases/download/${tag}/${a.name}`;
+  const result=await service.commands(tag,'linux');assert.equal(result.documents[0].groups[0].command.includes('sma-ctl remote enable'),expected);
+ }
 });

@@ -85,6 +85,20 @@
       "when": 1797021495829,
       "tag": "0011_agent_push_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797170224034,
+      "tag": "0012_server_consistency",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797170233054,
+      "tag": "0013_agent_auto_registration",
+      "breakpoints": true
     }
   ]
 }

@@ -35,6 +35,8 @@ try {
     writeFileSync(output, JSON.stringify({ centerUrl, enrollmentToken: token, agentUrl }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   } else if (action === 'revoke' && options['--resource-id']) {
     for (const t of tickets) if (t.resourceId === options['--resource-id']) t.revoked = true;
+    const database=join(directory,'sma-center.sqlite');
+    if(existsSync(database)){const db=new DatabaseSync(database);try{if(db.prepare('PRAGMA table_info(agent_reports)').all().some(c=>c.name==='key_revoked'))db.prepare('UPDATE agent_reports SET key_revoked=1 WHERE id=?').run(options['--resource-id']);}finally{db.close();}}
   } else throw new Error('Usage: issue --center-url URL --agent-url URL --output FILE [--resource-id ID] | revoke --resource-id ID');
   writeFileSync(`${file}.new`, JSON.stringify(tickets, null, 2) + '\n', { mode: 0o600 });
   renameSync(`${file}.new`, file);

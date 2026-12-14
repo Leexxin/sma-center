@@ -456,6 +456,7 @@ export default function ReleaseCenter({
           <section className="agent-quick" aria-label="最新安装与常用命令">
             <header><h2>最新安装与常用命令</h2><label>平台 <select aria-label="快捷命令平台" value={quickPlatform} onChange={e=>{setQuickPlatform(e.target.value);setQuick(null);setQuickError("");setQuickIndex(0);}}><option value="linux">Linux</option><option value="windows">Windows</option></select></label><strong>{quick?.tag || "正在读取最新版本…"}</strong></header>
             {quickError&&<p role="alert">{quickError}</p>}{quick?.error&&<p>{quick.error}</p>}
+            {quickPlatform==='windows'&&<p>请在 PowerShell（PS 提示符）执行；若当前为 CMD，先输入 powershell -NoProfile。安装日志保存在临时目录。</p>}
             <div className="agent-quick-grid"><div><h3>最新安装命令</h3>{!!quick?.installation.length&&<><label>系统与架构 <select aria-label="安装包" value={quickIndex} onChange={e=>setQuickIndex(Number(e.target.value))}>{quick.installation.map((g,i)=><option key={g.title} value={i}>{g.title.replace('下载、校验并安装 ','')}</option>)}</select></label><CommandBlock command={quick.installation[quickIndex]?.command || quick.installation[0].command}/></>}</div><div><h3>常用命令</h3>{(quick?.common || commonAgentCommands(quickPlatform)).map(g=><div key={g.title}><small>{g.title}</small><CommandBlock command={g.command}/></div>)}</div></div>
           </section>
           {error && (

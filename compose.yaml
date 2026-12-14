@@ -6,6 +6,8 @@ services:
     container_name: sma-center
     restart: unless-stopped
     init: true
+    environment:
+      SMA_CENTER_AGENT_AUTO_ENROLLMENT: "${SMA_CENTER_AGENT_AUTO_ENROLLMENT:-false}"
     ports:
       - "192.168.33.124:8080:3000"
     volumes:
