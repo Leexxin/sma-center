@@ -258,6 +258,20 @@ test(
       await call("Page.navigate", { url: origin + "/login" });
       await until("document.readyState===\'complete\'");
       await until("!!document.querySelector('#code')");
+      await until("document.documentElement.dataset.christmas==='on'");
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.holiday-auth-story')).display !== 'none'"), true);
+      await evaluate("document.querySelector('[data-holiday-theme]').click()");
+      await call("Page.reload");
+      await until("document.documentElement.dataset.christmas==='off' && !!document.querySelector('#code')");
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.holiday-auth-story')).display"), "none");
+      await evaluate("document.querySelector('[data-holiday-theme]').click(); document.querySelector('[data-holiday-motion]').click()");
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.holiday-snow')).display"), "none");
+      await call("Emulation.setEmulatedMedia", {features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+      await until("document.querySelector('[data-holiday-motion]').disabled");
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.holiday-lights i')).animationName"), "none");
+      await call("Emulation.setEmulatedMedia", {features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
+      await evaluate("document.querySelector('[data-holiday-motion]').click()");
+
       await evaluate(
         `document.querySelector('#code').value=${JSON.stringify(totp(seed, Math.floor(Date.now() / 30000)))};document.querySelector('form').requestSubmit()`,
       );
@@ -270,6 +284,8 @@ test(
         ),
         false,
       );
+      await until("!!document.querySelector('.holiday-banner') && document.documentElement.dataset.christmas==='on'");
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.holiday-atmosphere')).pointerEvents"), "none");
       const catalog = await api("/api/applications");
       assert.deepEqual(catalog.body.applications, [{ id: "qa-app", name: "QA Business App", url: origin + "/business-login" }]);
       await call("Page.navigate", { url: origin + "/applications" });
@@ -907,7 +923,7 @@ test(
           1,
         );
         await until(
-          "getComputedStyle(document.querySelector('.workspace')).getPropertyValue('--ws-bg').trim()==='#f5f6fa'",
+          "getComputedStyle(document.querySelector('.workspace')).getPropertyValue('--ws-bg').trim()==='#fff8ee'",
         );
         for (const width of [1440, 768, 390]) {
           await call("Emulation.setDeviceMetricsOverride", {
@@ -1023,6 +1039,9 @@ test(
           Buffer.from(shot.data, "base64"),
         );
       }
+      await evaluate("document.querySelector('[data-holiday-theme]').click()");
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.workspace')).getPropertyValue('--ws-bg').trim()"), "#f5f6fa");
+      await evaluate("document.querySelector('[data-holiday-theme]').click()");
       assert.deepEqual(errors, []);
       console.log(
         "Verified resource, plugin, interactive persistence and background sampling flows",

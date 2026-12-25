@@ -1,5 +1,7 @@
 # sma-center 文档
 
+- [圣诞主题](christmas-theme.md)：节日外观、主题/飘雪开关、减少动效、数据兼容与回退。
+
 - [服务器一致性闭环](server-consistency-loop.md)：实测资料、虚拟机清单、身份匹配、自动修复和脏数据清理。
 
 - [卡片管理与插件包规范](card-plugins.md)：独立资源分类、自动上报、增强卡片、字段设计、JSON 包与备份兼容性。
