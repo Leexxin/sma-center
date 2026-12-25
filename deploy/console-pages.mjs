@@ -1,3 +1,4 @@
+import { christmasDecorations, christmasBanner, christmasWelcome } from "../lib/christmas.mjs";
 export const escapeHtml = (value) =>
   String(value).replace(
     /[&<>"']/g,
@@ -62,7 +63,7 @@ export function nativePage(title, subtitle, content, options = {}) {
   const heading = `<header class="ui-page-heading"><div><h1>${escapeHtml(title)}</h1>${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ""}</div></header>`;
   const mobile = `<details class="ws-mobile-menu"><summary aria-label="导航">☰</summary><div>${boards}${management}${bottom}</div></details>`;
   const main = options.authenticated
-    ? `<div class="workspace ws-${theme} ws-${options.density === "compact" ? "compact" : "comfortable"} ws-accent-${accent}"><aside class="ws-sidebar">${brand}<div class="ws-navcaption">面板<a href="/?view=new-board" aria-label="新建面板">＋</a></div><nav aria-label="面板">${boards}</nav><div class="ws-navcaption">管理</div><nav aria-label="管理">${management}</nav><div class="ws-sidebar-bottom">${bottom}</div></aside><main class="ws-main"><div class="ws-top"><div class="ws-breadcrumb"><a href="/">总览</a><span>›</span><span>${escapeHtml(title)}</span></div><div class="ws-top-actions">${mobile}</div></div>${heading}<section class="ui-panel native-content">${content}</section></main></div>`
-    : `<div class="ui-auth"><main class="ui-auth-card">${brand}<h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p>${content}</main></div>`;
-  return `<!doctype html><html lang="zh-CN" data-theme="${theme}" data-accent="${accent}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)} · SMA Center</title><link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/console.css"></head><body>${main}</body></html>`;
+    ? `<div class="workspace ws-${theme} ws-${options.density === "compact" ? "compact" : "comfortable"} ws-accent-${accent}"><aside class="ws-sidebar">${brand}<div class="ws-navcaption">面板<a href="/?view=new-board" aria-label="新建面板">＋</a></div><nav aria-label="面板">${boards}</nav><div class="ws-navcaption">管理</div><nav aria-label="管理">${management}</nav><div class="ws-sidebar-bottom">${bottom}</div></aside><main class="ws-main"><div class="ws-top"><div class="ws-breadcrumb"><a href="/">总览</a><span>›</span><span>${escapeHtml(title)}</span></div><div class="ws-top-actions">${mobile}</div></div>${christmasBanner()}${heading}<section class="ui-panel native-content">${content}</section></main></div>`
+    : `<div class="ui-auth">${christmasWelcome()}<main class="ui-auth-card">${brand}<h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p>${content}</main></div>`;
+  return `<!doctype html><html lang="zh-CN" data-theme="${theme}" data-accent="${accent}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)} · SMA Center</title><link rel="icon" href="/favicon.png"><link rel="stylesheet" href="/console.css"><link rel="stylesheet" href="/christmas.css"><script src="/christmas.js" defer></script></head><body>${christmasDecorations()}${main}</body></html>`;
 }

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Script from "next/script";
+import { christmasDecorations } from "@/lib/christmas.mjs";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,8 +19,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN">
-      <body className="antialiased">{children}</body>
+    <html lang="zh-CN" suppressHydrationWarning>
+      <body className="antialiased">
+        <div dangerouslySetInnerHTML={{ __html: christmasDecorations() }} />
+        {children}
+        <Script src="/christmas.js" strategy="afterInteractive" />
+      </body>
     </html>
   );
 }

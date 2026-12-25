@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Sun,
 } from "lucide-react";
+import ChristmasBanner from "./christmas";
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
 import type { Preferences } from "@/db/resources";
@@ -266,6 +267,7 @@ export default function ConsoleShell({
               </details>
             </div>
           </div>
+          <ChristmasBanner />
           {children}
         </main>
       </div>

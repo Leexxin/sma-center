@@ -44,7 +44,7 @@ createServer(async (request, response) => {
     const cookies = new Map((request.headers.cookie || '').split(';').map(x => { const at = x.indexOf('='); return [x.slice(0, at).trim(), x.slice(at + 1)]; }));
     const cookie = (name, value, age, path = '/') => `${name}=${value}; Path=${path}; HttpOnly; SameSite=${name === cookieName ? 'Lax' : 'Strict'}; Max-Age=${age}${process.env.SMA_CENTER_SECURE_COOKIES === 'true' ? '; Secure' : ''}`;
     const reply = (status, body, type = 'text/html; charset=utf-8') => { response.writeHead(status, { 'Content-Type': type }); response.end(body); };
-    const html = (status, body, formAction = "'self'") => { response.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`); reply(status, body); };
+    const html = (status, body, formAction = "'self'") => { response.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`); reply(status, body); };
     const redirect = path => { response.writeHead(303, { Location: path }); response.end(); };
     const issue = token => response.setHeader('Set-Cookie', cookie(cookieName, token, auth.state.ttlSeconds));
     const form = async () => {
@@ -65,7 +65,7 @@ createServer(async (request, response) => {
     if (oidc && await oidc.handle(request, response, url, session, { form, html, redirect, reply, validOrigin, presentation })) return;
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && !validOrigin) { reply(403, '表单来源验证失败，请重新打开当前页面后再提交。'); return; }
     if (url.pathname === '/atlas-login' || url.pathname === '/signin-with-chatgpt') { redirect('/login'); return; }
-    if (['/favicon.svg', '/favicon.png', '/sma-icon.png', '/apple-touch-icon.png', '/console.css'].includes(url.pathname) && ['GET', 'HEAD'].includes(request.method)) { reply(200, readFileSync(join(process.cwd(), 'public', url.pathname.slice(1))), url.pathname.endsWith('.css') ? 'text/css; charset=utf-8' : url.pathname.endsWith('.svg') ? 'image/svg+xml' : 'image/png'); return; }
+    if (['/favicon.svg', '/favicon.png', '/sma-icon.png', '/apple-touch-icon.png', '/console.css', '/christmas.css', '/christmas.js', '/christmas-scene.svg'].includes(url.pathname) && ['GET', 'HEAD'].includes(request.method)) { reply(200, readFileSync(join(process.cwd(), 'public', url.pathname.slice(1))), url.pathname.endsWith('.js') ? 'text/javascript; charset=utf-8' : url.pathname.endsWith('.css') ? 'text/css; charset=utf-8' : url.pathname.endsWith('.svg') ? 'image/svg+xml' : 'image/png'); return; }
     if (url.pathname.startsWith('/setup')) {
       if (auth.state.bound) { redirect('/login'); return; }
       if (!['GET', 'POST'].includes(request.method)) { reply(405, 'Method not allowed'); return; }
