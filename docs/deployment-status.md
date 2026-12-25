@@ -1,6 +1,18 @@
 # 部署核对记录
 
-最近核对日期：2026-12-14（北京时间）。当前部署与 PVE 持续同步结果见文末；下方早期条目为历史快照。
+最近核对日期：2026-12-25（北京时间）。本次圣诞主题部署见首节；既有 PVE 同步与早期记录保留为历史快照。
+
+## 2026-12-25 圣诞主题上线（当前部署）
+
+- [PR #23](https://github.com/Leexxin/sma-center/pull/23) 已合并至现网分支 `codex/resource-unification-linux-updates-20261214`，业务提交为 `255dfaf0b1c4cca4b9a2673ec54f12c90b16a805`，主题功能提交 `512f09b`。较旧 main 未用于本次部署，原现网 `641d8ae` 的资源、资产、通知、连接及更新管理功能保持。
+- 现网仍为 `http://192.168.33.124:8080`。生产镜像 `sha256:f9fa5152ac9c89ed521e097a3fa840cf8640388ec8a7ee6108d4274f4e0618e7`，另标记 `sma-center:christmas-255dfaf0b1c4`，容器 running/healthy，主机 DEPLOYED_COMMIT 更新为业务提交。服务器完整 Docker/Next.js 构建成功，没有新增数据库迁移。
+- 主题默认开启，提供松绿/香槟金与金红配色、原创 SVG 圣诞树和礼物、灯串、飘雪、登录页插画与控制台横幅。右下角可关闭主题恢复原外观，也可单独暂停飘雪；选择只保存到当前浏览器 localStorage，不修改服务端用户偏好。系统减少动效优先，后台页面暂停动画，素材与脚本均为本站资源，不播放音频。
+- 升级前核对原现网全部 284 个 Git 跟踪文件与 `641d8ae` 一致，版本同步任务 completed；未在同步中途切换。整卷备份 `/root/sma-center-backups/data-before-christmas-20261225T133038Z.tar.gz`，SHA-256 `571996479a780334fc235aeb26ff66a783f2f0325aa11aaaba2530a7f2b789be`；源码快照 `/root/sma-center-backups/source-before-christmas-20261225T133038Z.tar.gz`，SHA-256 `8b0e869b0cc77c54e2d6fc94a8625d350677ad39e23a0f79d6df522f7b467f11`。归档均已检查可读，旧镜像保留为 `sma-center:before-christmas-20261225T133038Z`，文件名采用服务器 UTC。备份时短暂停止并恢复中心，构建完成后再切换；没有实际演练回滚或数据恢复。
+- 交付源码包 SHA-256 `17ebd7886724dd1f89dc9d7b481624227442371c5c721d2f8eafbd828f160ecc`。291 个交付文件在主机及运行容器中全部通过 SHA-256 对比；本节为后续文档记录，容器内文档保留业务镜像构建快照。
+- 升级前后 resources=24、user_preferences=1、agent_credentials=8、database_credentials=6、dashboards=1、card_definitions=0、card_states=0，七张表的完整行摘要均一致。8 条 Agent 凭据与 6 条数据库凭据均可解密；只输出数量，没有输出原文。`secrets.json`、`totp-auth.json`、`oidc-clients.json`、`oidc-signing-key.pem` 字节摘要均一致，有效 Compose 配置摘要也不变。原外部卷 `sma-center-data`、端口、网络、现场 override、TOTP 与客户端注册保持，没有重启/安装 Agent 或修改数据库账号。
+- 生产 HTTP 验收：healthz、登录页、christmas.css/js/SVG 为 200 且 MIME 正确；固定 HTTP IP SSO issuer 与 S256 保持。资源、面板和资产 API 未登录返回 401，伪造内部身份头仍为 401，外部 Origin 写入返回 403。原生页面只新增本站静态脚本来源，未开放内联执行或第三方脚本，表单来源保护保持。
+- 生产浏览器实际看到圣诞登录页，并验证暂停飘雪、刷新后保留与恢复动效。仅改变验收浏览器的本地外观选择；未输入生产 TOTP、重新绑定验证器、退出所有设备、保存生产测试面板或发起业务 SSO 授权。已登录控制台、深浅色与手机布局、减少动效和关闭恢复原色由隔离环境验证；未在生产物理手机或屏幕阅读器验收，也未重新逐台检查所有 Agent 可达性。
+- 完整隔离回归 146/146、零跳过，包含资产浏览器用例；ESLint、TypeScript、生产构建、文档链接和 diff 检查通过。隔离预览服务器已关闭。仓库未配置远端 CI，不将本地验证描述为 GitHub Actions 通过。详细操作见[圣诞主题](christmas-theme.md)。
 
 ## 2026-11-07 数据库资源与独立事件页上线（历史部署）
 
@@ -267,7 +279,7 @@ PVE 来宾代理配置虽启用，106/110/111/302 实测均未响应，仍不能
 
 当前源完整回归 126 通过、6 个浏览器默认跳过；类型检查、lint、构建及另行隔离桌面/手机/清单中断浏览器验收通过。没有生产 VM 停机/迁移故障注入。两台 Windows 与软路由仍用原 SMA，新可选身份字段尚未升级，原指标和九台映射正常；来宾代理未响应，不能写成已完成全九台 Agent 升级。代码仍在独立草稿 PR，未合并 main 或发布正式版。
 
-## 2026-12-14 受管理安装与设备发现原位更新（当前部署）
+## 2026-12-14 受管理安装与设备发现原位更新（历史部署）
 
 唯一中心仍为 192.168.33.124:8080。原容器 sma-center 已原位替换为业务提交 740719d48a3cae4f6e633ac610228a79a86a2cfe，镜像 sha256:e62b86cd140cd334179a7e29ba14dc7288f398eefab06ba2a265442d87cde4f3，healthy；继续使用原外部卷 sma-center-data、原端口和 compose.override.yaml。未在 .82、.195 或其他地址部署中心。
 
